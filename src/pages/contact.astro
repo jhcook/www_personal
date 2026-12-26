@@ -1,0 +1,279 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PROFILE } from '../data/profile';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Contact | Justin Cook"
+  description="Get in touch with Justin Cook via email, WhatsApp, LinkedIn, or GitHub."
+  activeNav="contact"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">CONTACT //</span>
+          <h1>Get in Touch</h1>
+        </div>
+        <span class="section-sub">SYDNEY, NSW · AEST/AEDT</span>
+      </div>
+
+      <div class="contact-grid">
+        <div class="game-panel">
+          <div>
+            <h2 style="font-size: 1.2rem; margin-bottom: 6px;">Drop Me a Note</h2>
+            <p style="font-size: 0.92rem; color: var(--text-secondary); line-height: 1.62;">
+              Send a message to my inbox or straight to WhatsApp. Leave your email so I can get back to you.
+            </p>
+          </div>
+
+          <form id="contactForm" class="contact-form" novalidate>
+            <div class="field-group">
+              <span class="field-label">Send Via</span>
+              <div class="channel-selector" role="radiogroup" aria-label="Send via">
+                <label class="channel-option active" data-channel-option>
+                  <input type="radio" name="channel" value="email" checked />
+                  <span>Email</span>
+                </label>
+                <label class="channel-option" data-channel-option>
+                  <input type="radio" name="channel" value="whatsapp" />
+                  <span>WhatsApp</span>
+                </label>
+                <label class="channel-option" data-channel-option>
+                  <input type="radio" name="channel" value="both" />
+                  <span>Both</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="contact-row-two">
+              <label class="field-group">
+                <span class="field-label">Your Name</span>
+                <input
+                  type="text"
+                  id="contactName"
+                  name="name"
+                  class="chat-input"
+                  placeholder="Jane Smith"
+                  autocomplete="name"
+                  required
+                  maxlength="100"
+                />
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Your Email</span>
+                <input
+                  type="email"
+                  id="contactEmail"
+                  name="email"
+                  class="chat-input"
+                  placeholder="jane@company.com"
+                  autocomplete="email"
+                  required
+                  maxlength="160"
+                />
+              </label>
+            </div>
+
+            <label class="field-group">
+              <span class="field-label">Topic (Optional)</span>
+              <input
+                type="text"
+                id="contactSubject"
+                name="subject"
+                class="chat-input"
+                placeholder="Engineering leadership, AI architecture, open source..."
+                maxlength="140"
+              />
+            </label>
+
+            <label class="field-group">
+              <span class="field-label">Message</span>
+              <textarea
+                id="contactMessage"
+                name="message"
+                class="chat-input contact-textarea"
+                rows="5"
+                placeholder="What are you working on, or how can I help?"
+                required
+                maxlength="2500"
+              ></textarea>
+            </label>
+
+            <!-- Honeypot anti-spam field -->
+            <div class="hp-field" aria-hidden="true">
+              <label for="contactWebsite">Website</label>
+              <input type="text" id="contactWebsite" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <div id="contactTurnstile" class="turnstile-slot"></div>
+
+            <div>
+              <button type="submit" id="contactSubmitBtn" class="btn btn-primary">
+                Send Message -&gt;
+              </button>
+            </div>
+
+            <div id="contactStatus" class="game-status" style="display: none;" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+
+        <aside class="game-panel" style="gap: 16px;">
+          <div>
+            <span class="feature-kicker">ELSEWHERE</span>
+            <h2 style="font-size: 1.15rem; margin-top: 6px; margin-bottom: 6px;">Other Ways to Connect</h2>
+            <p style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;">
+              Based in Sydney, NSW. Always happy to chat about engineering leadership, AI architecture, or open source.
+            </p>
+          </div>
+
+          <div class="contact-links">
+            <a class="contact-link" href={PROFILE.links.linkedin} target="_blank" rel="noopener noreferrer">
+              <span>LinkedIn</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href={PROFILE.links.githubPersonal} target="_blank" rel="noopener noreferrer">
+              <span>GitHub @jhcook</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href={PROFILE.links.githubSecnix} target="_blank" rel="noopener noreferrer">
+              <span>GitHub @secnix</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href="/cv">
+              <span>Printable CV</span>
+              <span>-&gt;</span>
+            </a>
+          </div>
+
+          <div style="padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;">
+            <span class="contact-panel-title">Quick Question?</span>
+            <p style="font-size: 0.86rem; color: var(--text-secondary); line-height: 1.55;">
+              Ask Virtual Justin about my background, CV, or repositories anytime.
+            </p>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-ask="How can I get in touch with Justin or learn about his background?"
+            >
+              [ Ask Virtual Justin ]
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const form = document.getElementById('contactForm');
+      const submitBtn = document.getElementById('contactSubmitBtn');
+      const statusEl = document.getElementById('contactStatus');
+      const turnstileEl = document.getElementById('contactTurnstile');
+      const channelLabels = document.querySelectorAll('[data-channel-option]');
+
+      if (window.SiteTurnstile && turnstileEl) {
+        window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+      }
+
+      function syncChannelPills() {
+        channelLabels.forEach(function (label) {
+          const input = label.querySelector('input[type="radio"]');
+          label.classList.toggle('active', Boolean(input && input.checked));
+        });
+      }
+
+      channelLabels.forEach(function (label) {
+        const input = label.querySelector('input[type="radio"]');
+        if (input) {
+          input.addEventListener('change', syncChannelPills);
+        }
+      });
+
+      function showStatus(text, variant) {
+        if (!statusEl) return;
+        statusEl.style.display = 'block';
+        statusEl.textContent = text;
+        statusEl.style.borderColor =
+          variant === 'ok'
+            ? 'var(--gate-pass-border)'
+            : variant === 'warn'
+              ? 'var(--accent-warm-border)'
+              : 'var(--border)';
+        statusEl.style.color =
+          variant === 'ok'
+            ? 'var(--gate-pass)'
+            : variant === 'warn'
+              ? 'var(--accent-warm)'
+              : 'var(--text-secondary)';
+      }
+
+      if (form) {
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          const formData = new FormData(form);
+          const payload = {
+            name: String(formData.get('name') || '').trim(),
+            email: String(formData.get('email') || '').trim(),
+            channel: String(formData.get('channel') || 'email'),
+            subject: String(formData.get('subject') || '').trim(),
+            message: String(formData.get('message') || '').trim(),
+            website: String(formData.get('website') || '').trim(),
+          };
+
+          if (payload.name.length < 2) {
+            showStatus('Please enter your name.', 'warn');
+            return;
+          }
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) {
+            showStatus('Please enter a valid email address so I can reply.', 'warn');
+            return;
+          }
+          if (payload.message.length < 10) {
+            showStatus('Please add a short message (at least 10 characters).', 'warn');
+            return;
+          }
+
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending...';
+          }
+          showStatus('Sending your message...', 'info');
+
+          try {
+            payload.turnstileToken = window.SiteTurnstile
+              ? await window.SiteTurnstile.getToken(turnstileEl, { appearance: 'interaction-only' })
+              : '';
+            const res = await fetch('/api/contact', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) {
+              showStatus(data.message || 'Thanks, your message is on its way.', 'ok');
+              form.reset();
+              syncChannelPills();
+              if (window.showSiteToast) window.showSiteToast('Message sent');
+            } else {
+              showStatus(data.message || 'Could not send right now. Feel free to reach out on LinkedIn.', 'warn');
+            }
+          } catch {
+            showStatus('Could not send right now. Feel free to reach out on LinkedIn.', 'warn');
+          } finally {
+            if (window.SiteTurnstile) window.SiteTurnstile.reset(turnstileEl);
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Send Message ->';
+            }
+          }
+        });
+      }
+    })();
+  </script>
+</BaseLayout>

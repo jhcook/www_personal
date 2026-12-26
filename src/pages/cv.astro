@@ -1,0 +1,213 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PROFILE, PROJECTS, TRACK_RECORD } from '../data/profile';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="CV | Justin Cook"
+  description="Curriculum Vitae of Justin Cook: Engineering Lead, Mission-Critical Distributed Systems, AI Governance, SRE, and Multi-Cloud Architecture."
+  activeNav="cv"
+>
+  <main class="container">
+    <div class="section-header no-print">
+      <div class="section-title-wrap">
+        <span class="section-index">CV //</span>
+        <h1>Curriculum Vitae</h1>
+      </div>
+      <div class="cta-row" style="margin-bottom: 0;">
+        <button type="button" class="btn btn-primary" id="printCvBtn">[ Print / Save PDF ]</button>
+        <a href="/contact" class="btn btn-secondary">[ Contact Me ]</a>
+        <a href={PROFILE.links.cvRepo} target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          [ GitHub CV Repo ]
+        </a>
+      </div>
+    </div>
+
+    <article class="cv-sheet">
+      <header class="cv-header">
+        <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+          <div class="monogram-badge" style="width: 78px; height: 78px; overflow: hidden; border-radius: 14px;">
+            <img
+              src={PROFILE.avatarPath}
+              alt="Justin Cook portrait"
+              style="width: 100%; height: 100%; object-fit: cover;"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <div
+              style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center; font-family: var(--font-mono); font-weight: 700; font-size: 1.25rem; color: #edf2f7;"
+              aria-hidden="true"
+            >
+              JC
+            </div>
+          </div>
+          <div>
+            <h2 style="font-size: 1.85rem; margin-bottom: 4px;">{PROFILE.name}</h2>
+            <p style="color: var(--accent); font-weight: 500; margin-bottom: 6px;">{PROFILE.tagline}</p>
+            <p class="mono" style="font-size: 0.8rem; color: var(--text-muted);">
+              {PROFILE.location}
+            </p>
+          </div>
+        </div>
+        <div class="mono" style="font-size: 0.8rem; color: var(--text-secondary); text-align: right; display: flex; flex-direction: column; gap: 4px;">
+          <div>
+            Contact:{' '}
+            <a href="/contact" class="project-link">
+              Email / WhatsApp
+            </a>
+          </div>
+          <div>
+            GitHub:{' '}
+            <a href={PROFILE.links.githubPersonal} target="_blank" rel="noopener noreferrer" class="project-link">
+              @jhcook
+            </a>{' '}
+            /{' '}
+            <a href={PROFILE.links.githubSecnix} target="_blank" rel="noopener noreferrer" class="project-link">
+              @secnix
+            </a>
+          </div>
+          <div>
+            LinkedIn:{' '}
+            <a href={PROFILE.links.linkedin} target="_blank" rel="noopener noreferrer" class="project-link">
+              /in/jhcook
+            </a>
+          </div>
+        </div>
+      </header>
+
+      <section>
+        <div class="cv-section-title">Executive Summary</div>
+        <div class="hero-bio" style="margin-bottom: 0; max-width: 100%;">
+          <p>{PROFILE.cvSummary}</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="cv-section-title">Core Competencies</div>
+        <div class="cv-caps">
+          {PROFILE.capabilities.map((cap) => <div class="cv-cap-chip">{cap}</div>)}
+        </div>
+      </section>
+
+      <section>
+        <div class="cv-section-title">Career Experience</div>
+        <div class="cv-list">
+          {
+            TRACK_RECORD.map((item) => (
+              <div class="cv-item">
+                <div class="cv-item-head">
+                  <strong>
+                    {item.org} | {item.role}
+                  </strong>
+                  <span class="mono" style="font-size: 0.76rem; color: var(--text-muted);">
+                    {item.location} · {item.dates}
+                  </span>
+                </div>
+                <p style="font-size: 0.93rem; color: var(--text-secondary); margin-bottom: 8px;">{item.detail}</p>
+                {item.highlights && item.highlights.length > 0 && (
+                  <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.89rem; color: var(--text-secondary); line-height: 1.58;">
+                    {item.highlights.map((bullet) => <li>{bullet}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))
+          }
+        </div>
+      </section>
+
+      <section>
+        <div class="cv-section-title">Education &amp; Certifications</div>
+        <div class="cv-list">
+          <div class="cv-item">
+            <div class="cv-item-head">
+              <strong>{PROFILE.education.degree}</strong>
+              <span class="mono" style="font-size: 0.76rem; color: var(--accent);">{PROFILE.education.honors}</span>
+            </div>
+            <p style="font-size: 0.93rem; color: var(--text-secondary);">{PROFILE.education.institution}</p>
+          </div>
+          <div class="cv-item" style="border-bottom: none; padding-bottom: 0;">
+            <div class="cv-item-head">
+              <strong>Industry Certifications</strong>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;">
+              {PROFILE.certifications.map((cert) => <span class="pill-link">{cert}</span>)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="cv-section-title">Military Service</div>
+        <div class="cv-item" style="border-bottom: none; padding-bottom: 0;">
+          <div class="cv-item-head">
+            <strong>{PROFILE.military.branch} | {PROFILE.military.role}</strong>
+            <span class="mono" style="font-size: 0.76rem; color: var(--text-muted);">USS Alaska · Groton, CT</span>
+          </div>
+          <p style="font-size: 0.93rem; color: var(--text-secondary);">{PROFILE.military.detail}</p>
+        </div>
+      </section>
+
+      <section>
+        <div class="cv-section-title">Selected Open-Source, Labs &amp; Technical Work</div>
+        <div class="cv-list">
+          {
+            PROJECTS.map((proj) => {
+              const primaryLink = proj.links?.[0];
+              return (
+                <div class="cv-item">
+                  <div class="cv-item-head">
+                    <strong>
+                      {primaryLink ? (
+                        <a
+                          href={primaryLink.href}
+                          target={primaryLink.href.startsWith('http') ? '_blank' : undefined}
+                          rel={primaryLink.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                          class="project-link"
+                          style="font-size: inherit;"
+                        >
+                          {proj.title}
+                        </a>
+                      ) : (
+                        proj.title
+                      )}
+                    </strong>
+                    <span class="mono" style="font-size: 0.74rem; color: var(--text-muted);">
+                      {proj.statusLabel}
+                    </span>
+                  </div>
+                  <p style="font-size: 0.91rem; color: var(--text-secondary);" set:html={proj.descriptionHtml} />
+                  {proj.links && proj.links.length > 0 && (
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                      {proj.links.map((link) => (
+                        <a
+                          href={link.href}
+                          target={link.href.startsWith('http') ? '_blank' : undefined}
+                          rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                          class="pill-link"
+                        >
+                          {link.label.includes('->') ? link.label : `${link.label} ->`}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          }
+        </div>
+      </section>
+    </article>
+  </main>
+
+  <script is:inline>
+    (function () {
+      const btn = document.getElementById('printCvBtn');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          window.print();
+        });
+      }
+    })();
+  </script>
+</BaseLayout>

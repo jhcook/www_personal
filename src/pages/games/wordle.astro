@@ -1,0 +1,336 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+import { WORDLE_DICTIONARY } from '../../data/wordle-dictionary';
+
+export const prerender = true;
+
+const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
+const KEY_ROWS = [
+  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+  ['ENTER', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'DEL'],
+];
+---
+
+<BaseLayout
+  title="Wordle | Justin Cook"
+  description="Mobile-friendly 5-letter Wordle with a 2,316-word dictionary and optional wsolver.py hints."
+  activeNav="games"
+>
+  <main class="container">
+    <div style="max-width: 680px; margin: 0 auto; width: 100%;">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
+        <a href="/games" class="pill-link">&lt;- Back to Arcade</a>
+        <a href="/games/wordle-solver" class="pill-link">Wordle Solver -&gt;</a>
+      </div>
+
+      <section class="game-panel" aria-labelledby="wordle-heading">
+        <div class="project-top" style="margin-bottom: 0; align-items: center;">
+          <div>
+            <h1 id="wordle-heading" style="font-size: 1.45rem;">Wordle</h1>
+            <p class="mono" style="font-size: 0.72rem; color: var(--text-muted);" id="wordleMeta">
+              {TOTAL_WORDLE_WORDS.toLocaleString()}-WORD DICTIONARY · DAILY EDITION
+            </p>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="icon-btn" id="wordleHintBtn" title="Ask wsolver.py for suggestions">
+              Hint (?)
+            </button>
+            <button type="button" class="icon-btn" id="wordleDailyBtn">Daily</button>
+            <button type="button" class="icon-btn" id="wordleRandomBtn">Random</button>
+          </div>
+        </div>
+
+        <div class="wordle-board" id="wordleBoard" aria-label="Wordle game board">
+          {
+            Array.from({ length: 6 }).map((_, r) => (
+              <div class="wordle-row" data-row={String(r)}>
+                {Array.from({ length: 5 }).map((__, c) => (
+                  <div class="wordle-cell" data-cell={`${r}-${c}`} />
+                ))}
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="game-status" id="wordleStatus">Loading today's puzzle...</div>
+
+        <!-- Touch-First On-Screen QWERTY Keyboard -->
+        <div class="qwerty-keyboard" id="wordleKeyboard" aria-label="On-screen Wordle keyboard">
+          {
+            KEY_ROWS.map((row) => (
+              <div class="qwerty-row">
+                {row.map((key) => (
+                  <button
+                    type="button"
+                    class={`qwerty-key ${key.length > 1 ? 'wide' : ''}`}
+                    data-key={key}
+                    aria-label={key === 'DEL' ? 'Delete letter' : key}
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
+            ))
+          }
+        </div>
+      </section>
+
+      <GameFeedback gameSlug="wordle" gameTitle="Wordle" maxWidth="680px" />
+    </div>
+  </main>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const wordleStatus = document.getElementById('wordleStatus');
+      const wordleMeta = document.getElementById('wordleMeta');
+      const wordleDailyBtn = document.getElementById('wordleDailyBtn');
+      const wordleRandomBtn = document.getElementById('wordleRandomBtn');
+      const wordleHintBtn = document.getElementById('wordleHintBtn');
+      const keyBtns = document.querySelectorAll('.qwerty-key');
+
+      const STATE_RANK = { absent: 1, present: 2, correct: 3 };
+
+      let wordleSeed = 0;
+      let wordleAttempt = 0;
+      let currentGuess = '';
+      let wordleOver = false;
+      let wordleBusy = false;
+      let wordleHistory = [];
+      let keyStates = {};
+
+      function clearWordleBoard() {
+        document.querySelectorAll('.wordle-cell').forEach(function (cell) {
+          cell.textContent = '';
+          cell.className = 'wordle-cell';
+        });
+        keyStates = {};
+        keyBtns.forEach(function (btn) {
+          btn.classList.remove('correct', 'present', 'absent');
+        });
+      }
+
+      function renderActiveRow() {
+        if (wordleOver || wordleAttempt >= 6) return;
+        for (let c = 0; c < 5; c++) {
+          const cell = document.querySelector('[data-cell="' + wordleAttempt + '-' + c + '"]');
+          if (!cell) continue;
+          const ch = currentGuess[c] || '';
+          cell.textContent = ch;
+          cell.classList.toggle('filled', Boolean(ch));
+        }
+      }
+
+      function updateKeyboardStates(guess, evaluation) {
+        for (let i = 0; i < 5; i++) {
+          const ch = guess[i];
+          const nextState = evaluation[i];
+          const prevRank = STATE_RANK[keyStates[ch]] || 0;
+          if ((STATE_RANK[nextState] || 0) > prevRank) {
+            keyStates[ch] = nextState;
+            const btn = document.querySelector('.qwerty-key[data-key="' + ch + '"]');
+            if (btn) {
+              btn.classList.remove('correct', 'present', 'absent');
+              btn.classList.add(nextState);
+            }
+          }
+        }
+      }
+
+      async function initWordle(mode) {
+        clearWordleBoard();
+        wordleAttempt = 0;
+        currentGuess = '';
+        wordleOver = false;
+        wordleBusy = false;
+        wordleHistory = [];
+        if (wordleStatus) wordleStatus.textContent = 'Loading puzzle...';
+
+        try {
+          const res = await fetch('/api/games/wordle?mode=' + encodeURIComponent(mode));
+          const data = await res.json();
+          wordleSeed = data.seed;
+          if (wordleMeta) {
+            wordleMeta.textContent =
+              (mode === 'daily' ? 'DAILY PUZZLE (' + data.dateUtc + ')' : 'RANDOM PRACTICE') + ' · 6 ATTEMPTS';
+          }
+          if (wordleStatus) wordleStatus.textContent = 'Tap keys below or type on your keyboard (e.g. FLASH).';
+        } catch {
+          if (wordleStatus) wordleStatus.textContent = 'Could not load puzzle right now.';
+        }
+      }
+
+      async function submitCurrentGuess() {
+        if (wordleOver || wordleBusy) return;
+        if (currentGuess.length !== 5) {
+          if (wordleStatus) wordleStatus.textContent = 'Need 5 letters before pressing ENTER.';
+          return;
+        }
+
+        wordleBusy = true;
+        const guess = currentGuess;
+        try {
+          const res = await fetch('/api/games/wordle', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ guess: guess, seed: wordleSeed, attempt: wordleAttempt + 1 }),
+          });
+          const data = await res.json();
+          if (data.error) {
+            if (wordleStatus) wordleStatus.textContent = data.error;
+            return;
+          }
+
+          wordleHistory.push({ guess: guess, evaluation: data.evaluation });
+
+          for (let i = 0; i < 5; i++) {
+            const cell = document.querySelector('[data-cell="' + wordleAttempt + '-' + i + '"]');
+            if (cell) {
+              cell.textContent = guess[i];
+              cell.classList.remove('filled');
+              cell.classList.add(data.evaluation[i]);
+            }
+          }
+
+          updateKeyboardStates(guess, data.evaluation);
+
+          wordleAttempt++;
+          currentGuess = '';
+
+          if (data.solved) {
+            wordleOver = true;
+            if (wordleStatus) {
+              wordleStatus.textContent = 'Solved in ' + wordleAttempt + '/6! Word: ' + data.reveal;
+            }
+          } else if (wordleAttempt >= 6) {
+            wordleOver = true;
+            if (wordleStatus) wordleStatus.textContent = 'Out of attempts. The word was: ' + data.reveal;
+          } else if (wordleStatus) {
+            wordleStatus.textContent = 'Attempt ' + wordleAttempt + ' of 6. Tap Hint (?) for wsolver.py.';
+          }
+        } catch {
+          if (wordleStatus) wordleStatus.textContent = 'Failed to evaluate guess.';
+        } finally {
+          wordleBusy = false;
+        }
+      }
+
+      function handleKeyInput(key) {
+        if (wordleOver || wordleBusy) return;
+        if (key === 'ENTER') {
+          submitCurrentGuess();
+        } else if (key === 'DEL' || key === 'BACKSPACE') {
+          if (currentGuess.length > 0) {
+            currentGuess = currentGuess.slice(0, -1);
+            renderActiveRow();
+          }
+        } else if (/^[A-Z]$/.test(key) && currentGuess.length < 5) {
+          currentGuess += key;
+          renderActiveRow();
+        }
+      }
+
+      keyBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const key = btn.getAttribute('data-key');
+          if (key) handleKeyInput(key);
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleKeyInput('ENTER');
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleKeyInput('DEL');
+        } else if (/^[a-zA-Z]$/.test(e.key)) {
+          handleKeyInput(e.key.toUpperCase());
+        }
+      });
+
+      function buildConstraintsFromWordleHistory() {
+        const greens = ['', '', '', '', ''];
+        const yellows = [new Set(), new Set(), new Set(), new Set(), new Set()];
+        const confirmed = new Set();
+        const duds = new Set();
+
+        wordleHistory.forEach(function (entry) {
+          for (let i = 0; i < 5; i++) {
+            const ch = entry.guess[i].toLowerCase();
+            const state = entry.evaluation[i];
+            if (state === 'correct') {
+              greens[i] = ch;
+              confirmed.add(ch);
+            } else if (state === 'present') {
+              yellows[i].add(ch);
+              confirmed.add(ch);
+            }
+          }
+        });
+
+        wordleHistory.forEach(function (entry) {
+          for (let i = 0; i < 5; i++) {
+            const ch = entry.guess[i].toLowerCase();
+            if (entry.evaluation[i] === 'absent' && !confirmed.has(ch)) {
+              duds.add(ch);
+            }
+          }
+        });
+
+        const slots = [0, 1, 2, 3, 4].map(function (i) {
+          if (greens[i]) return greens[i];
+          if (yellows[i].size > 0) return '!' + Array.from(yellows[i]).join('');
+          return '';
+        });
+
+        return {
+          first: slots[0],
+          second: slots[1],
+          third: slots[2],
+          fourth: slots[3],
+          fifth: slots[4],
+          dud: Array.from(duds).join(''),
+          limit: 5,
+        };
+      }
+
+      if (wordleHintBtn) {
+        wordleHintBtn.addEventListener('click', async function () {
+          if (wordleOver) return;
+          const payload = buildConstraintsFromWordleHistory();
+          if (wordleStatus) wordleStatus.textContent = 'Checking top suggestions...';
+          try {
+            const res = await fetch('/api/games/wordle-solver', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (data.suggestions && data.suggestions.length > 0) {
+              const words = data.suggestions.map(function (s) { return s.word.toUpperCase(); }).join(', ');
+              if (wordleStatus) {
+                wordleStatus.textContent = 'Top suggestions (' + data.totalMatches + ' left): ' + words;
+              }
+            } else if (wordleStatus) {
+              wordleStatus.textContent = 'No dictionary matches found for current board.';
+            }
+          } catch {
+            if (wordleStatus) wordleStatus.textContent = 'Could not fetch hints right now.';
+          }
+        });
+      }
+
+      if (wordleDailyBtn) wordleDailyBtn.addEventListener('click', function () { initWordle('daily'); });
+      if (wordleRandomBtn) wordleRandomBtn.addEventListener('click', function () { initWordle('random'); });
+
+      initWordle('daily');
+    })();
+  </script>
+</BaseLayout>

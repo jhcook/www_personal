@@ -1,0 +1,344 @@
+---
+interface Props {
+  slug: string;
+  title: string;
+}
+
+const { slug, title } = Astro.props;
+---
+
+<section class="comments-section" aria-labelledby="comments-heading" data-comment-slug={slug}>
+  <div class="comments-header">
+    <div>
+      <h2 id="comments-heading" style="font-size: 1.25rem; margin-bottom: 4px;">Comments</h2>
+      <p style="font-size: 0.9rem; color: var(--text-secondary);">
+        Have a thought, pushback, or question about "{title}"? Leave a note below.
+      </p>
+    </div>
+    <span class="mono" style="font-size: 0.76rem; color: var(--text-muted);" id="commentsCount">
+      0 comments
+    </span>
+  </div>
+
+  <div class="comments-list" id="commentsList" aria-live="polite">
+    <p class="comments-empty" id="commentsEmpty">No comments yet. Start the conversation below.</p>
+  </div>
+
+  <form class="contact-form" id="commentForm" novalidate style="margin-top: 22px;">
+    <div class="hp-field" aria-hidden="true">
+      <label for="commentWebsite">Website</label>
+      <input type="text" id="commentWebsite" name="website" tabindex="-1" autocomplete="off" />
+    </div>
+
+    <div class="contact-row-two">
+      <div class="field-group">
+        <label class="field-label" for="commentName">Name</label>
+        <input
+          type="text"
+          id="commentName"
+          name="name"
+          class="chat-input"
+          placeholder="Your name"
+          required
+          minlength="2"
+          maxlength="80"
+          autocomplete="name"
+        />
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="commentEmail">Email (Optional, never shown)</label>
+        <input
+          type="email"
+          id="commentEmail"
+          name="email"
+          class="chat-input"
+          placeholder="you@example.com"
+          maxlength="160"
+          autocomplete="email"
+        />
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="commentMessage">Comment</label>
+      <textarea
+        id="commentMessage"
+        name="message"
+        class="chat-input contact-textarea"
+        style="min-height: 100px;"
+        placeholder="Share your perspective or ask a question..."
+        required
+        minlength="4"
+        maxlength="1500"
+      ></textarea>
+    </div>
+
+    <div id="commentTurnstile" class="turnstile-slot"></div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+      <button type="submit" class="btn btn-primary" id="commentSubmitBtn">[ Post Comment ]</button>
+      <span class="mono" style="font-size: 0.74rem; color: var(--text-muted);" id="commentStatus"></span>
+    </div>
+  </form>
+</section>
+
+<style>
+  .comments-section {
+    margin-top: 40px;
+    padding-top: 28px;
+    border-top: 1px solid var(--border);
+  }
+
+  .comments-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .comments-section :global(.comments-empty) {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    padding: 16px 18px;
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--border-strong);
+    background: var(--bg-surface);
+    margin: 0;
+  }
+
+  .comments-section :global(.comment-item) {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .comments-section :global(.comment-meta) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .comments-section :global(.comment-author-wrap) {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .comments-section :global(.comment-avatar) {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .comments-section :global(.comment-author) {
+    font-weight: 600;
+    font-size: 0.94rem;
+    color: var(--text-primary);
+  }
+
+  .comments-section :global(.comment-date) {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  .comments-section :global(.comment-body) {
+    font-size: 0.95rem;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    'use strict';
+
+    const section = document.querySelector('[data-comment-slug]');
+    if (!section) return;
+
+    const slug = section.getAttribute('data-comment-slug') || '';
+    const listEl = document.getElementById('commentsList');
+    const countEl = document.getElementById('commentsCount');
+    const form = document.getElementById('commentForm');
+    const nameInput = document.getElementById('commentName');
+    const emailInput = document.getElementById('commentEmail');
+    const msgInput = document.getElementById('commentMessage');
+    const hpInput = document.getElementById('commentWebsite');
+    const turnstileEl = document.getElementById('commentTurnstile');
+    const submitBtn = document.getElementById('commentSubmitBtn');
+    const statusEl = document.getElementById('commentStatus');
+
+    if (window.SiteTurnstile && turnstileEl) {
+      window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+    }
+
+    function formatDate(iso) {
+      try {
+        const d = new Date(iso);
+        return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      } catch {
+        return '';
+      }
+    }
+
+    function getInitials(name) {
+      const parts = String(name || 'Reader').trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 0) return 'R';
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+
+    function renderComments(comments) {
+      if (!listEl || !countEl) return;
+      const items = Array.isArray(comments) ? comments : [];
+      countEl.textContent = items.length + (items.length === 1 ? ' comment' : ' comments');
+      listEl.innerHTML = '';
+
+      if (items.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'comments-empty';
+        empty.textContent = 'No comments yet. Start the conversation below.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      items.forEach(function (c) {
+        const card = document.createElement('article');
+        card.className = 'comment-item';
+
+        const meta = document.createElement('div');
+        meta.className = 'comment-meta';
+
+        const authorWrap = document.createElement('div');
+        authorWrap.className = 'comment-author-wrap';
+
+        const authorName = c.name || 'Reader';
+        const avatar = document.createElement('span');
+        avatar.className = 'comment-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = getInitials(authorName);
+
+        const author = document.createElement('span');
+        author.className = 'comment-author';
+        author.textContent = authorName;
+
+        authorWrap.appendChild(avatar);
+        authorWrap.appendChild(author);
+
+        const date = document.createElement('span');
+        date.className = 'comment-date';
+        date.textContent = formatDate(c.createdAt);
+
+        const body = document.createElement('p');
+        body.className = 'comment-body';
+        body.textContent = c.message || '';
+
+        meta.appendChild(authorWrap);
+        meta.appendChild(date);
+        card.appendChild(meta);
+        card.appendChild(body);
+        listEl.appendChild(card);
+      });
+    }
+
+    async function loadComments() {
+      try {
+        const res = await fetch('/api/comments?slug=' + encodeURIComponent(slug));
+        const data = await res.json();
+        if (data.ok) renderComments(data.comments);
+      } catch {
+        // Keep empty state cleanly if offline
+      }
+    }
+
+    if (form) {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!nameInput || !msgInput || !submitBtn || !statusEl) return;
+
+        const name = nameInput.value.trim();
+        const email = emailInput ? emailInput.value.trim() : '';
+        const message = msgInput.value.trim();
+        const website = hpInput ? hpInput.value : '';
+
+        if (name.length < 2) {
+          statusEl.style.color = 'var(--accent-warm)';
+          statusEl.textContent = 'Please enter your name.';
+          nameInput.focus();
+          return;
+        }
+        if (message.length < 4) {
+          statusEl.style.color = 'var(--accent-warm)';
+          statusEl.textContent = 'Please write a short comment first.';
+          msgInput.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        statusEl.style.color = 'var(--text-muted)';
+        statusEl.textContent = 'Posting...';
+
+        try {
+          const turnstileToken = window.SiteTurnstile
+            ? await window.SiteTurnstile.getToken(turnstileEl, { appearance: 'interaction-only' })
+            : '';
+          const res = await fetch('/api/comments', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ slug, name, email, message, website, turnstileToken }),
+          });
+          const data = await res.json();
+          if (data.ok) {
+            msgInput.value = '';
+            if (data.comments) renderComments(data.comments);
+            statusEl.style.color = 'var(--gate-pass)';
+            statusEl.textContent = data.message || 'Comment posted.';
+            if (window.showSiteToast) window.showSiteToast('Comment posted');
+          } else {
+            statusEl.style.color = 'var(--accent-warm)';
+            statusEl.textContent = data.message || 'Could not post comment.';
+          }
+        } catch {
+          statusEl.style.color = 'var(--accent-warm)';
+          statusEl.textContent = 'Could not post right now. Please try again.';
+        } finally {
+          if (window.SiteTurnstile) window.SiteTurnstile.reset(turnstileEl);
+          submitBtn.disabled = false;
+        }
+      });
+    }
+
+    loadComments();
+  })();
+</script>

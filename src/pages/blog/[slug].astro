@@ -1,0 +1,63 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BlogComments from '../../components/BlogComments.astro';
+
+export const prerender = true;
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+const { Content } = await post.render();
+---
+
+<BaseLayout title={`${post.data.title} | Justin Cook`} description={post.data.description} activeNav="blog">
+  <main class="container">
+    <article class="article-shell">
+      <div style="margin-bottom: 18px;">
+        <a href="/blog" class="mono" style="font-size: 0.8rem; color: var(--accent);">
+          &lt;- Back to Blog
+        </a>
+      </div>
+
+      <header style="margin-bottom: 24px;">
+        <div class="note-meta" style="margin-bottom: 10px;">
+          <span>{post.data.category}</span>
+          <span>{post.data.pubDate}</span>
+          <span>{post.data.readTime}</span>
+        </div>
+        <h1 style="margin-bottom: 12px;">{post.data.title}</h1>
+        <p style="font-size: 1.05rem; color: var(--text-secondary);">{post.data.description}</p>
+      </header>
+
+      {
+        post.data.coverImage && (
+          <img src={post.data.coverImage} alt={post.data.title} class="article-cover" loading="eager" />
+        )
+      }
+
+      <div class="article-prose">
+        <Content />
+        {post.data.callout && <div class="modal-callout">{post.data.callout}</div>}
+      </div>
+
+      {
+        post.data.askPrompt && (
+          <div style="margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--border);">
+            <button type="button" class="btn btn-secondary" data-ask={post.data.askPrompt}>
+              [ Discuss this post with Virtual Justin ]
+            </button>
+          </div>
+        )
+      }
+
+      <BlogComments slug={post.slug} title={post.data.title} />
+    </article>
+  </main>
+</BaseLayout>

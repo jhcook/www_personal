@@ -1,0 +1,352 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="2048 | Justin Cook Arcade"
+  description="Slide and combine powers of two to reach the 2048 gold tile. Full Arrow/WASD keyboard and mobile swipe support."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>2048</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 500px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px;">
+            <div class="t2048-score-box">
+              <span class="field-label">Score</span>
+              <strong id="g2048Score">0</strong>
+            </div>
+            <div class="t2048-score-box">
+              <span class="field-label">Best</span>
+              <strong id="g2048Best">0</strong>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="filter-btn" id="g2048UndoBtn">Undo (Z)</button>
+            <button type="button" class="btn btn-secondary" id="g2048NewBtn" style="min-height: 36px; padding: 6px 12px;">
+              New Game
+            </button>
+          </div>
+        </div>
+
+        <div id="g2048Board" class="t2048-board" aria-label="2048 board"></div>
+
+        <div class="t2048-dpad" aria-label="Directional controls">
+          <div></div>
+          <button type="button" class="filter-btn" data-dir="up">UP</button>
+          <div></div>
+          <button type="button" class="filter-btn" data-dir="left">LEFT</button>
+          <button type="button" class="filter-btn" data-dir="down">DOWN</button>
+          <button type="button" class="filter-btn" data-dir="right">RIGHT</button>
+        </div>
+
+        <div class="game-status" id="g2048Status">
+          Use Arrow keys, WASD, or swipe on the board to slide tiles. Combine matching powers of 2 to reach 2048.
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="2048" gameTitle="2048" maxWidth="500px" />
+    </section>
+  </main>
+
+  <style>
+    .t2048-score-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 14px;
+      min-width: 84px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .t2048-score-box strong {
+      font-family: var(--font-mono);
+      font-size: 1.08rem;
+      color: var(--text-primary);
+    }
+
+    .t2048-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--bg-base);
+      border: 2px solid var(--border-strong);
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .t2048-cell {
+      aspect-ratio: 1;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: clamp(1.1rem, 4.5vw, 1.65rem);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      transition: transform 100ms ease, background 120ms ease;
+    }
+
+    .t2048-cell.v2 { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+    .t2048-cell.v4 { background: #243b55; color: #f1f5f9; border-color: #3b5998; }
+    .t2048-cell.v8 { background: #1d4ed8; color: #ffffff; border-color: #3b82f6; }
+    .t2048-cell.v16 { background: #0057b7; color: #ffffff; border-color: #4f9cf9; }
+    .t2048-cell.v32 { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+    .t2048-cell.v64 { background: #0f766e; color: #ffffff; border-color: #14b8a6; }
+    .t2048-cell.v128 { background: #a16207; color: #ffffff; border-color: #eab308; }
+    .t2048-cell.v256 { background: #ca8a04; color: #ffffff; border-color: #facc15; }
+    .t2048-cell.v512 { background: #d97706; color: #ffffff; border-color: #fbbf24; }
+    .t2048-cell.v1024 { background: #eab308; color: #0d1117; border-color: #fef08a; font-size: clamp(0.95rem, 3.6vw, 1.35rem); }
+    .t2048-cell.v2048 { background: #ffd700; color: #0d1117; border-color: #ffffff; box-shadow: 0 0 18px rgba(255, 215, 0, 0.45); font-size: clamp(0.95rem, 3.6vw, 1.35rem); }
+    .t2048-cell.vhigh { background: #ffffff; color: #0d1117; border-color: #ffd700; font-size: clamp(0.9rem, 3.4vw, 1.25rem); }
+
+    .t2048-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 76px);
+      gap: 6px;
+      justify-content: center;
+    }
+
+    .t2048-dpad button {
+      min-height: 40px;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const boardEl = document.getElementById('g2048Board');
+      const scoreEl = document.getElementById('g2048Score');
+      const bestEl = document.getElementById('g2048Best');
+      const statusEl = document.getElementById('g2048Status');
+      const newBtn = document.getElementById('g2048NewBtn');
+      const undoBtn = document.getElementById('g2048UndoBtn');
+      const dpadBtns = document.querySelectorAll('.t2048-dpad [data-dir]');
+
+      let grid = [];
+      let score = 0;
+      let best = 0;
+      let prevState = null;
+      let wonAnnounced = false;
+
+      try {
+        best = parseInt(localStorage.getItem('jhcook-2048-best') || '0', 10) || 0;
+      } catch {}
+
+      function emptyGrid() {
+        return [
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ];
+      }
+
+      function cloneGrid(g) {
+        return g.map(function (r) { return r.slice(); });
+      }
+
+      function addRandomTile() {
+        const empties = [];
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (grid[r][c] === 0) empties.push([r, c]);
+          }
+        }
+        if (empties.length === 0) return;
+        const pick = empties[Math.floor(Math.random() * empties.length)];
+        grid[pick[0]][pick[1]] = Math.random() < 0.9 ? 2 : 4;
+      }
+
+      function canMove() {
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (grid[r][c] === 0) return true;
+            if (c < 3 && grid[r][c] === grid[r][c + 1]) return true;
+            if (r < 3 && grid[r][c] === grid[r + 1][c]) return true;
+          }
+        }
+        return false;
+      }
+
+      function render() {
+        if (!boardEl) return;
+        boardEl.innerHTML = '';
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            const v = grid[r][c];
+            const cell = document.createElement('div');
+            let cls = 't2048-cell';
+            if (v > 0) cls += v > 2048 ? ' vhigh' : ' v' + v;
+            cell.className = cls;
+            cell.textContent = v > 0 ? String(v) : '';
+            boardEl.appendChild(cell);
+          }
+        }
+        if (scoreEl) scoreEl.textContent = String(score);
+        if (bestEl) bestEl.textContent = String(best);
+      }
+
+      function slideLine(line) {
+        const nonZero = line.filter(function (v) { return v !== 0; });
+        const result = [];
+        let gained = 0;
+        for (let i = 0; i < nonZero.length; i++) {
+          if (i + 1 < nonZero.length && nonZero[i] === nonZero[i + 1]) {
+            const merged = nonZero[i] * 2;
+            result.push(merged);
+            gained += merged;
+            i++;
+          } else {
+            result.push(nonZero[i]);
+          }
+        }
+        while (result.length < 4) result.push(0);
+        return { line: result, gained: gained };
+      }
+
+      function move(dir) {
+        const snapshot = cloneGrid(grid);
+        const prevScore = score;
+        let moved = false;
+        let gainedTotal = 0;
+
+        if (dir === 'left' || dir === 'right') {
+          for (let r = 0; r < 4; r++) {
+            const row = dir === 'left' ? grid[r].slice() : grid[r].slice().reverse();
+            const res = slideLine(row);
+            const finalRow = dir === 'left' ? res.line : res.line.reverse();
+            for (let c = 0; c < 4; c++) {
+              if (grid[r][c] !== finalRow[c]) moved = true;
+              grid[r][c] = finalRow[c];
+            }
+            gainedTotal += res.gained;
+          }
+        } else {
+          for (let c = 0; c < 4; c++) {
+            const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+            const ordered = dir === 'up' ? col : col.slice().reverse();
+            const res = slideLine(ordered);
+            const finalCol = dir === 'up' ? res.line : res.line.reverse();
+            for (let r = 0; r < 4; r++) {
+              if (grid[r][c] !== finalCol[r]) moved = true;
+              grid[r][c] = finalCol[r];
+            }
+            gainedTotal += res.gained;
+          }
+        }
+
+        if (!moved) return;
+
+        prevState = { grid: snapshot, score: prevScore };
+        score += gainedTotal;
+        if (score > best) {
+          best = score;
+          try { localStorage.setItem('jhcook-2048-best', String(best)); } catch {}
+        }
+        addRandomTile();
+        render();
+
+        let has2048 = false;
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (grid[r][c] >= 2048) has2048 = true;
+          }
+        }
+        if (has2048 && !wonAnnounced) {
+          wonAnnounced = true;
+          if (statusEl) statusEl.textContent = 'You reached 2048! Keep going for a higher score or start a New Game.';
+        } else if (!canMove()) {
+          if (statusEl) statusEl.textContent = 'No moves left. Final score: ' + score + '. Press Undo (Z) or New Game.';
+        }
+      }
+
+      function newGame() {
+        grid = emptyGrid();
+        score = 0;
+        prevState = null;
+        wonAnnounced = false;
+        addRandomTile();
+        addRandomTile();
+        render();
+        if (statusEl) statusEl.textContent = 'Use Arrow keys, WASD, or swipe on the board to combine matching tiles.';
+      }
+
+      function undo() {
+        if (!prevState) return;
+        grid = prevState.grid;
+        score = prevState.score;
+        prevState = null;
+        render();
+        if (statusEl) statusEl.textContent = 'Undid last move.';
+      }
+
+      if (newBtn) newBtn.addEventListener('click', newGame);
+      if (undoBtn) undoBtn.addEventListener('click', undo);
+
+      dpadBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          move(btn.getAttribute('data-dir') || '');
+        });
+      });
+
+      // Touch swipe support
+      let touchStartX = 0;
+      let touchStartY = 0;
+      if (boardEl) {
+        boardEl.addEventListener('touchstart', function (e) {
+          if (e.touches.length !== 1) return;
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+        boardEl.addEventListener('touchend', function (e) {
+          if (e.changedTouches.length !== 1) return;
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+          if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+          else move(dy > 0 ? 'down' : 'up');
+        }, { passive: true });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const k = e.key.toLowerCase();
+        if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); move('left'); }
+        else if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); move('right'); }
+        else if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); move('up'); }
+        else if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); move('down'); }
+        else if (k === 'z') { e.preventDefault(); undo(); }
+      });
+
+      newGame();
+    })();
+  </script>
+</BaseLayout>

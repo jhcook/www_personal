@@ -1,0 +1,469 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Math Sprint | Justin Cook Arcade"
+  description="Mental arithmetic sprint and untimed streak trainer for kids and adults with addition, subtraction, multiplication, division, and order of operations."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>Math Sprint</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 560px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="mathLevelBar">
+            <button type="button" class="filter-btn active" data-level="kids">Kids (+ / -)</button>
+            <button type="button" class="filter-btn" data-level="junior">Junior (x / ÷)</button>
+            <button type="button" class="filter-btn" data-level="mixed">Mixed</button>
+            <button type="button" class="filter-btn" data-level="challenge">Challenge</button>
+          </div>
+          <div style="display: flex; gap: 6px;" id="mathModeBar">
+            <button type="button" class="filter-btn active" data-mode="blitz">60s Blitz</button>
+            <button type="button" class="filter-btn" data-mode="zen">Untimed</button>
+          </div>
+        </div>
+
+        <div class="math-stats-row">
+          <div class="math-stat">
+            <span class="field-label">Score</span>
+            <strong id="mathScore">0</strong>
+          </div>
+          <div class="math-stat">
+            <span class="field-label">Streak</span>
+            <strong id="mathStreak">0</strong>
+          </div>
+          <div class="math-stat">
+            <span class="field-label">Accuracy</span>
+            <strong id="mathAcc">100%</strong>
+          </div>
+          <div class="math-stat">
+            <span class="field-label">Time</span>
+            <strong id="mathTimer">60s</strong>
+          </div>
+        </div>
+
+        <div class="math-stage">
+          <div id="mathExpr" class="math-expr">7 + 5 = ?</div>
+          <div id="mathInputDisplay" class="math-input-box" aria-live="polite">&nbsp;</div>
+        </div>
+
+        <div class="math-numpad" aria-label="Numeric keypad">
+          <button type="button" class="math-key" data-k="7">7</button>
+          <button type="button" class="math-key" data-k="8">8</button>
+          <button type="button" class="math-key" data-k="9">9</button>
+          <button type="button" class="math-key" data-k="4">4</button>
+          <button type="button" class="math-key" data-k="5">5</button>
+          <button type="button" class="math-key" data-k="6">6</button>
+          <button type="button" class="math-key" data-k="1">1</button>
+          <button type="button" class="math-key" data-k="2">2</button>
+          <button type="button" class="math-key" data-k="3">3</button>
+          <button type="button" class="math-key muted" data-k="-">+/-</button>
+          <button type="button" class="math-key" data-k="0">0</button>
+          <button type="button" class="math-key muted" data-k="BACK">DEL</button>
+          <button type="button" class="math-key submit" data-k="ENTER">SUBMIT (ENTER)</button>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="mathRestartBtn" style="min-height: 38px; padding: 6px 14px;">
+            Restart Round
+          </button>
+          <span class="mono" style="font-size: 0.75rem; color: var(--text-muted);" id="mathBest">Best: 0</span>
+        </div>
+
+        <div class="game-status" id="mathStatus">
+          Type numbers on your keyboard and press Enter, or tap the keypad.
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="math-sprint" gameTitle="Math Sprint" maxWidth="560px" />
+    </section>
+  </main>
+
+  <style>
+    .math-stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .math-stat {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .math-stat strong {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      color: var(--text-primary);
+    }
+
+    .math-stage {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 24px 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .math-expr {
+      font-family: var(--font-mono);
+      font-size: clamp(1.6rem, 6vw, 2.35rem);
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.02em;
+    }
+
+    .math-input-box {
+      min-width: 150px;
+      min-height: 48px;
+      padding: 8px 18px;
+      border-radius: var(--radius-sm);
+      border: 2px solid var(--accent-border);
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .math-numpad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      max-width: 360px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .math-key {
+      min-height: 50px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 700;
+      transition: border-color 120ms ease, transform 80ms ease;
+    }
+
+    .math-key:active {
+      transform: scale(0.96);
+    }
+
+    .math-key:hover {
+      border-color: var(--accent);
+    }
+
+    .math-key.muted {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .math-key.submit {
+      grid-column: 1 / -1;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #06131c;
+      font-size: 0.9rem;
+    }
+
+    [data-theme="light"] .math-key.submit {
+      color: #ffffff;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const exprEl = document.getElementById('mathExpr');
+      const inputEl = document.getElementById('mathInputDisplay');
+      const scoreEl = document.getElementById('mathScore');
+      const streakEl = document.getElementById('mathStreak');
+      const accEl = document.getElementById('mathAcc');
+      const timerEl = document.getElementById('mathTimer');
+      const statusEl = document.getElementById('mathStatus');
+      const bestEl = document.getElementById('mathBest');
+      const restartBtn = document.getElementById('mathRestartBtn');
+      const levelBtns = document.querySelectorAll('#mathLevelBar [data-level]');
+      const modeBtns = document.querySelectorAll('#mathModeBar [data-mode]');
+      const keys = document.querySelectorAll('.math-key');
+
+      let level = 'kids';
+      let mode = 'blitz';
+      let currentAnswer = 0;
+      let typed = '';
+      let score = 0;
+      let streak = 0;
+      let attempts = 0;
+      let timeLeft = 60;
+      let started = false;
+      let finished = false;
+      let timerHandle = null;
+
+      function rand(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function bestKey() {
+        return 'jhcook-math-best-' + level + '-' + mode;
+      }
+
+      function loadBest() {
+        try {
+          const val = parseInt(localStorage.getItem(bestKey()) || '0', 10);
+          if (bestEl) bestEl.textContent = 'Best: ' + (isNaN(val) ? 0 : val);
+        } catch {}
+      }
+
+      function saveBest(val) {
+        try {
+          const prev = parseInt(localStorage.getItem(bestKey()) || '0', 10);
+          if (val > prev) {
+            localStorage.setItem(bestKey(), String(val));
+            if (bestEl) bestEl.textContent = 'Best: ' + val;
+          }
+        } catch {}
+      }
+
+      function nextProblem() {
+        let text = '';
+        let ans = 0;
+
+        if (level === 'kids') {
+          const add = Math.random() < 0.55;
+          if (add) {
+            const a = rand(2, 20);
+            const b = rand(2, 20);
+            text = a + ' + ' + b;
+            ans = a + b;
+          } else {
+            const a = rand(8, 25);
+            const b = rand(1, a);
+            text = a + ' - ' + b;
+            ans = a - b;
+          }
+        } else if (level === 'junior') {
+          const mul = Math.random() < 0.55;
+          if (mul) {
+            const a = rand(2, 12);
+            const b = rand(2, 12);
+            text = a + ' × ' + b;
+            ans = a * b;
+          } else {
+            const b = rand(2, 12);
+            const q = rand(2, 12);
+            const a = b * q;
+            text = a + ' ÷ ' + b;
+            ans = q;
+          }
+        } else if (level === 'mixed') {
+          const op = rand(0, 3);
+          if (op === 0) {
+            const a = rand(12, 65);
+            const b = rand(11, 55);
+            text = a + ' + ' + b;
+            ans = a + b;
+          } else if (op === 1) {
+            const a = rand(25, 95);
+            const b = rand(8, a - 1);
+            text = a + ' - ' + b;
+            ans = a - b;
+          } else if (op === 2) {
+            const a = rand(3, 15);
+            const b = rand(3, 12);
+            text = a + ' × ' + b;
+            ans = a * b;
+          } else {
+            const b = rand(3, 14);
+            const q = rand(3, 15);
+            text = b * q + ' ÷ ' + b;
+            ans = q;
+          }
+        } else {
+          // Challenge: order of operations or squares
+          const type = rand(0, 2);
+          if (type === 0) {
+            const a = rand(3, 12);
+            const b = rand(2, 9);
+            const c = rand(4, 20);
+            text = a + ' × ' + b + ' + ' + c;
+            ans = a * b + c;
+          } else if (type === 1) {
+            const a = rand(4, 15);
+            const b = rand(2, 8);
+            const c = rand(2, 6);
+            text = '(' + a + ' + ' + b + ') × ' + c;
+            ans = (a + b) * c;
+          } else {
+            const a = rand(5, 16);
+            const b = rand(5, 25);
+            text = a + '² - ' + b;
+            ans = a * a - b;
+          }
+        }
+
+        currentAnswer = ans;
+        typed = '';
+        if (exprEl) exprEl.textContent = text + ' = ?';
+        if (inputEl) inputEl.innerHTML = '&nbsp;';
+      }
+
+      function updateStats() {
+        if (scoreEl) scoreEl.textContent = String(score);
+        if (streakEl) streakEl.textContent = String(streak);
+        const acc = attempts === 0 ? 100 : Math.round((score / attempts) * 100);
+        if (accEl) accEl.textContent = acc + '%';
+        if (timerEl) timerEl.textContent = mode === 'blitz' ? timeLeft + 's' : 'INF';
+      }
+
+      function ensureTimerStarted() {
+        if (started || mode !== 'blitz') return;
+        started = true;
+        timerHandle = setInterval(function () {
+          timeLeft--;
+          updateStats();
+          if (timeLeft <= 0) {
+            clearInterval(timerHandle);
+            finished = true;
+            saveBest(score);
+            if (statusEl) {
+              statusEl.textContent =
+                'Time is up. Final score: ' + score + ' correct out of ' + attempts + ' attempts. Press Restart Round to go again.';
+            }
+          }
+        }, 1000);
+      }
+
+      function resetRound() {
+        clearInterval(timerHandle);
+        score = 0;
+        streak = 0;
+        attempts = 0;
+        timeLeft = 60;
+        started = false;
+        finished = false;
+        loadBest();
+        updateStats();
+        nextProblem();
+        if (statusEl) {
+          statusEl.textContent =
+            mode === 'blitz'
+              ? '60-second sprint starts on your first keypress or tap.'
+              : 'Untimed practice mode. Build your streak at your own pace.';
+        }
+      }
+
+      function submitAnswer() {
+        if (finished || typed === '' || typed === '-') return;
+        ensureTimerStarted();
+        const val = parseInt(typed, 10);
+        attempts++;
+        if (val === currentAnswer) {
+          score++;
+          streak++;
+          saveBest(score);
+          if (statusEl) statusEl.textContent = 'Correct. Streak: ' + streak + '.';
+          nextProblem();
+        } else {
+          streak = 0;
+          if (statusEl) statusEl.textContent = 'Not quite (' + typed + '). The answer was ' + currentAnswer + '.';
+          nextProblem();
+        }
+        updateStats();
+      }
+
+      function handleKey(k) {
+        if (finished) return;
+        ensureTimerStarted();
+        if (k === 'ENTER') {
+          submitAnswer();
+        } else if (k === 'BACK') {
+          typed = typed.slice(0, -1);
+          if (inputEl) inputEl.textContent = typed || '\u00A0';
+        } else if (k === '-') {
+          if (typed.startsWith('-')) typed = typed.slice(1);
+          else if (typed.length < 5) typed = '-' + typed;
+          if (inputEl) inputEl.textContent = typed || '\u00A0';
+        } else if (/^[0-9]$/.test(k) && typed.length < 6) {
+          typed += k;
+          if (inputEl) inputEl.textContent = typed;
+        }
+      }
+
+      keys.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          handleKey(btn.getAttribute('data-k') || '');
+        });
+      });
+
+      levelBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          levelBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          level = btn.getAttribute('data-level') || 'kids';
+          resetRound();
+        });
+      });
+
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          modeBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          mode = btn.getAttribute('data-mode') || 'blitz';
+          resetRound();
+        });
+      });
+
+      if (restartBtn) restartBtn.addEventListener('click', resetRound);
+
+      document.addEventListener('keydown', function (e) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          handleKey(e.key);
+        } else if (e.key === '-') {
+          e.preventDefault();
+          handleKey('-');
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleKey('BACK');
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (finished) resetRound();
+          else handleKey('ENTER');
+        }
+      });
+
+      resetRound();
+    })();
+  </script>
+</BaseLayout>

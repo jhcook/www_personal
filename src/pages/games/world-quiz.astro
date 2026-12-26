@@ -1,0 +1,374 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="World Flags & Capitals | Justin Cook Arcade"
+  description="Test your world geography with crisp vector flags and capitals across Europe, Asia-Pacific, the Americas, and Africa."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>World Flags &amp; Capitals</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 620px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="quizModeBar">
+            <button type="button" class="filter-btn active" data-mode="flags">Guess the Flag</button>
+            <button type="button" class="filter-btn" data-mode="capitals">World Capitals</button>
+          </div>
+          <div class="mono" style="font-size: 0.78rem; color: var(--text-muted); display: flex; gap: 12px;">
+            <span id="quizScore">Score: 0/0</span>
+            <span id="quizStreak">Streak: 0</span>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="quizRegionBar">
+          <button type="button" class="filter-btn active" data-region="all">All Regions</button>
+          <button type="button" class="filter-btn" data-region="Europe">Europe</button>
+          <button type="button" class="filter-btn" data-region="Asia-Pacific">Asia-Pacific</button>
+          <button type="button" class="filter-btn" data-region="Americas">Americas</button>
+          <button type="button" class="filter-btn" data-region="Africa">Africa</button>
+        </div>
+
+        <div class="quiz-stage">
+          <div id="quizFlagWrap" class="quiz-flag-wrap" aria-label="Country flag"></div>
+          <div id="quizPrompt" class="quiz-prompt">Which country does this flag belong to?</div>
+        </div>
+
+        <div id="quizChoices" class="quiz-choices"></div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" id="quizNextBtn" style="display: none; min-height: 40px;">
+            Next Question (Enter) -&gt;
+          </button>
+          <span class="mono" style="font-size: 0.74rem; color: var(--text-muted);">KEYS 1-4 TO ANSWER · ENTER FOR NEXT</span>
+        </div>
+
+        <div class="game-status" id="quizStatus">
+          Pick an answer using keys 1-4 or tap a choice.
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="world-quiz" gameTitle="World Flags & Capitals" maxWidth="620px" />
+    </section>
+  </main>
+
+  <style>
+    .quiz-stage {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+    }
+
+    .quiz-flag-wrap {
+      width: 192px;
+      height: 128px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+      background: var(--bg-base);
+    }
+
+    .quiz-flag-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .quiz-prompt {
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .quiz-choices {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .quiz-choice-btn {
+      min-height: 52px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 0.94rem;
+      font-weight: 600;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .quiz-choice-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--bg-hover);
+    }
+
+    .quiz-choice-btn.correct {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.16);
+      color: #10b981;
+    }
+
+    .quiz-choice-btn.wrong {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.14);
+      color: #ef4444;
+    }
+
+    .quiz-key-badge {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 560px) {
+      .quiz-choices {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      // Crisp, public-domain geometric SVG flag generators (3:2 viewBox 0 0 90 60)
+      function hStripes(colors) {
+        const h = 60 / colors.length;
+        return colors.map(function (c, i) {
+          return '<rect x="0" y="' + (i * h) + '" width="90" height="' + (h + 0.3) + '" fill="' + c + '"/>';
+        }).join('');
+      }
+      function vStripes(colors) {
+        const w = 90 / colors.length;
+        return colors.map(function (c, i) {
+          return '<rect x="' + (i * w) + '" y="0" width="' + (w + 0.3) + '" height="60" fill="' + c + '"/>';
+        }).join('');
+      }
+      function nordic(bg, cross, inner) {
+        return (
+          '<rect width="90" height="60" fill="' + bg + '"/>' +
+          '<rect x="26" y="0" width="12" height="60" fill="' + cross + '"/>' +
+          '<rect x="0" y="24" width="90" height="12" fill="' + cross + '"/>' +
+          (inner
+            ? '<rect x="29" y="0" width="6" height="60" fill="' + inner + '"/><rect x="0" y="27" width="90" height="6" fill="' + inner + '"/>'
+            : '')
+        );
+      }
+
+      const COUNTRIES = [
+        { name: 'Ukraine', capital: 'Kyiv', region: 'Europe', svg: hStripes(['#0057B7', '#FFD700']) },
+        { name: 'Poland', capital: 'Warsaw', region: 'Europe', svg: hStripes(['#FFFFFF', '#DC143C']) },
+        { name: 'Germany', capital: 'Berlin', region: 'Europe', svg: hStripes(['#111111', '#DD0000', '#FFCE00']) },
+        { name: 'France', capital: 'Paris', region: 'Europe', svg: vStripes(['#002395', '#FFFFFF', '#ED2939']) },
+        { name: 'Italy', capital: 'Rome', region: 'Europe', svg: vStripes(['#009246', '#FFFFFF', '#CE2B37']) },
+        { name: 'Ireland', capital: 'Dublin', region: 'Europe', svg: vStripes(['#169B62', '#FFFFFF', '#FF883E']) },
+        { name: 'Netherlands', capital: 'Amsterdam', region: 'Europe', svg: hStripes(['#AE1C28', '#FFFFFF', '#21468B']) },
+        { name: 'Belgium', capital: 'Brussels', region: 'Europe', svg: vStripes(['#111111', '#FDDA24', '#EF3340']) },
+        { name: 'Austria', capital: 'Vienna', region: 'Europe', svg: hStripes(['#ED2939', '#FFFFFF', '#ED2939']) },
+        { name: 'Sweden', capital: 'Stockholm', region: 'Europe', svg: nordic('#006AA7', '#FECC00') },
+        { name: 'Finland', capital: 'Helsinki', region: 'Europe', svg: nordic('#FFFFFF', '#003580') },
+        { name: 'Norway', capital: 'Oslo', region: 'Europe', svg: nordic('#BA0C2F', '#FFFFFF', '#00205B') },
+        { name: 'Denmark', capital: 'Copenhagen', region: 'Europe', svg: nordic('#C8102E', '#FFFFFF') },
+        { name: 'Iceland', capital: 'Reykjavik', region: 'Europe', svg: nordic('#02529C', '#FFFFFF', '#DC1E35') },
+        { name: 'Switzerland', capital: 'Bern', region: 'Europe', svg: '<rect width="90" height="60" fill="#D52B1E"/><rect x="39" y="13" width="12" height="34" fill="#FFFFFF"/><rect x="28" y="24" width="34" height="12" fill="#FFFFFF"/>' },
+        { name: 'Estonia', capital: 'Tallinn', region: 'Europe', svg: hStripes(['#0072CE', '#111111', '#FFFFFF']) },
+        { name: 'Lithuania', capital: 'Vilnius', region: 'Europe', svg: hStripes(['#FDB913', '#006A44', '#C1272D']) },
+        { name: 'Czechia', capital: 'Prague', region: 'Europe', svg: hStripes(['#FFFFFF', '#D7141A']) + '<polygon points="0,0 45,30 0,60" fill="#11457E"/>' },
+        { name: 'Hungary', capital: 'Budapest', region: 'Europe', svg: hStripes(['#CE2939', '#FFFFFF', '#477050']) },
+        { name: 'Japan', capital: 'Tokyo', region: 'Asia-Pacific', svg: '<rect width="90" height="60" fill="#FFFFFF"/><circle cx="45" cy="30" r="16" fill="#BC002D"/>' },
+        { name: 'Australia', capital: 'Canberra', region: 'Asia-Pacific', svg: '<rect width="90" height="60" fill="#012169"/><rect width="42" height="28" fill="#012169"/><path d="M0,0 L42,28 M42,0 L0,28" stroke="#FFFFFF" stroke-width="5"/><path d="M0,0 L42,28 M42,0 L0,28" stroke="#C8102E" stroke-width="2"/><path d="M21,0 V28 M0,14 H42" stroke="#FFFFFF" stroke-width="8"/><path d="M21,0 V28 M0,14 H42" stroke="#C8102E" stroke-width="4.5"/><circle cx="21" cy="44" r="5" fill="#FFFFFF"/><circle cx="67" cy="14" r="2.8" fill="#FFFFFF"/><circle cx="77" cy="24" r="2.8" fill="#FFFFFF"/><circle cx="67" cy="46" r="3" fill="#FFFFFF"/><circle cx="58" cy="28" r="2.6" fill="#FFFFFF"/><circle cx="72" cy="33" r="1.8" fill="#FFFFFF"/>' },
+        { name: 'New Zealand', capital: 'Wellington', region: 'Asia-Pacific', svg: '<rect width="90" height="60" fill="#012169"/><path d="M0,0 L42,28 M42,0 L0,28" stroke="#FFFFFF" stroke-width="5"/><path d="M0,0 L42,28 M42,0 L0,28" stroke="#C8102E" stroke-width="2"/><path d="M21,0 V28 M0,14 H42" stroke="#FFFFFF" stroke-width="8"/><path d="M21,0 V28 M0,14 H42" stroke="#C8102E" stroke-width="4.5"/><circle cx="68" cy="14" r="3.4" fill="#C8102E" stroke="#FFFFFF" stroke-width="1"/><circle cx="78" cy="26" r="3.2" fill="#C8102E" stroke="#FFFFFF" stroke-width="1"/><circle cx="59" cy="29" r="3.2" fill="#C8102E" stroke="#FFFFFF" stroke-width="1"/><circle cx="68" cy="46" r="3.6" fill="#C8102E" stroke="#FFFFFF" stroke-width="1"/>' },
+        { name: 'Indonesia', capital: 'Jakarta', region: 'Asia-Pacific', svg: hStripes(['#CE1126', '#FFFFFF']) },
+        { name: 'Thailand', capital: 'Bangkok', region: 'Asia-Pacific', svg: hStripes(['#A51931', '#F4F5F8', '#2D2A4A', '#2D2A4A', '#F4F5F8', '#A51931']) },
+        { name: 'Vietnam', capital: 'Hanoi', region: 'Asia-Pacific', svg: '<rect width="90" height="60" fill="#DA251D"/><polygon points="45,15 49,27 62,27 51,35 55,47 45,40 35,47 39,35 28,27 41,27" fill="#FFFF00"/>' },
+        { name: 'Bangladesh', capital: 'Dhaka', region: 'Asia-Pacific', svg: '<rect width="90" height="60" fill="#006A4E"/><circle cx="40" cy="30" r="15" fill="#F42A41"/>' },
+        { name: 'India', capital: 'New Delhi', region: 'Asia-Pacific', svg: hStripes(['#FF9933', '#FFFFFF', '#138808']) + '<circle cx="45" cy="30" r="7.5" fill="none" stroke="#000080" stroke-width="1.8"/>' },
+        { name: 'United States', capital: 'Washington, D.C.', region: 'Americas', svg: hStripes(['#B22234','#FFFFFF','#B22234','#FFFFFF','#B22234','#FFFFFF','#B22234','#FFFFFF','#B22234','#FFFFFF','#B22234','#FFFFFF','#B22234']) + '<rect width="38" height="32" fill="#3C3B6E"/>' },
+        { name: 'Canada', capital: 'Ottawa', region: 'Americas', svg: '<rect width="90" height="60" fill="#FFFFFF"/><rect x="0" y="0" width="22" height="60" fill="#FF0000"/><rect x="68" y="0" width="22" height="60" fill="#FF0000"/><polygon points="45,14 49,26 57,24 53,33 59,36 48,39 48,47 42,47 42,39 31,36 37,33 33,24 41,26" fill="#FF0000"/>' },
+        { name: 'Brazil', capital: 'Brasilia', region: 'Americas', svg: '<rect width="90" height="60" fill="#009C3B"/><polygon points="45,8 80,30 45,52 10,30" fill="#FFDF00"/><circle cx="45" cy="30" r="12" fill="#002776"/>' },
+        { name: 'Argentina', capital: 'Buenos Aires', region: 'Americas', svg: hStripes(['#74ACDF', '#FFFFFF', '#74ACDF']) + '<circle cx="45" cy="30" r="6" fill="#F6B40E"/>' },
+        { name: 'Colombia', capital: 'Bogota', region: 'Americas', svg: '<rect width="90" height="30" fill="#FCD116"/><rect y="30" width="90" height="15" fill="#003893"/><rect y="45" width="90" height="15" fill="#CE1126"/>' },
+        { name: 'Chile', capital: 'Santiago', region: 'Americas', svg: hStripes(['#FFFFFF', '#D52B1E']) + '<rect width="30" height="30" fill="#0039A6"/><polygon points="15,7 17.5,14.5 25,14.5 19,19 21.5,26.5 15,22 8.5,26.5 11,19 5,14.5 12.5,14.5" fill="#FFFFFF"/>' },
+        { name: 'Nigeria', capital: 'Abuja', region: 'Africa', svg: vStripes(['#008751', '#FFFFFF', '#008751']) },
+        { name: 'Ghana', capital: 'Accra', region: 'Africa', svg: hStripes(['#CF0921', '#FCD20F', '#006B3D']) + '<polygon points="45,22 47.5,29 55,29 49,33.5 51.5,40.5 45,36 38.5,40.5 41,33.5 35,29 42.5,29" fill="#111111"/>' },
+        { name: 'Egypt', capital: 'Cairo', region: 'Africa', svg: hStripes(['#CE1126', '#FFFFFF', '#111111']) },
+        { name: 'Morocco', capital: 'Rabat', region: 'Africa', svg: '<rect width="90" height="60" fill="#C1272D"/><polygon points="45,18 48.5,28 59,28 50.5,34 54,44 45,38 36,44 39.5,34 31,28 41.5,28" fill="none" stroke="#006233" stroke-width="2.5"/>' },
+        { name: 'South Africa', capital: 'Pretoria', region: 'Africa', svg: '<rect width="90" height="30" fill="#E03C31"/><rect y="30" width="90" height="30" fill="#001489"/><polyline points="0,0 38,30 0,60" fill="none" stroke="#FFFFFF" stroke-width="14"/><line x1="38" y1="30" x2="90" y2="30" stroke="#FFFFFF" stroke-width="14"/><polyline points="0,0 38,30 0,60" fill="none" stroke="#007749" stroke-width="9"/><line x1="38" y1="30" x2="90" y2="30" stroke="#007749" stroke-width="9"/><polygon points="0,9 26,30 0,51" fill="#FFB81C"/><polygon points="0,15 19,30 0,45" fill="#111111"/>' },
+      ];
+
+      const flagWrap = document.getElementById('quizFlagWrap');
+      const promptEl = document.getElementById('quizPrompt');
+      const choicesEl = document.getElementById('quizChoices');
+      const statusEl = document.getElementById('quizStatus');
+      const scoreEl = document.getElementById('quizScore');
+      const streakEl = document.getElementById('quizStreak');
+      const nextBtn = document.getElementById('quizNextBtn');
+      const modeBtns = document.querySelectorAll('#quizModeBar [data-mode]');
+      const regionBtns = document.querySelectorAll('#quizRegionBar [data-region]');
+
+      let mode = 'flags';
+      let region = 'all';
+      let currentTarget = null;
+      let options = [];
+      let answered = false;
+      let correctCount = 0;
+      let totalCount = 0;
+      let streak = 0;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = a[i];
+          a[i] = a[j];
+          a[j] = t;
+        }
+        return a;
+      }
+
+      function getPool() {
+        return region === 'all'
+          ? COUNTRIES
+          : COUNTRIES.filter(function (c) { return c.region === region; });
+      }
+
+      function updateScore() {
+        if (scoreEl) scoreEl.textContent = 'Score: ' + correctCount + '/' + totalCount;
+        if (streakEl) streakEl.textContent = 'Streak: ' + streak;
+      }
+
+      function nextQuestion() {
+        const pool = getPool();
+        const shuffled = shuffle(pool);
+        currentTarget = shuffled[0];
+        const distractors = shuffled.slice(1, 4);
+        options = shuffle([currentTarget].concat(distractors));
+        answered = false;
+
+        if (flagWrap) {
+          flagWrap.innerHTML = '<svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">' + currentTarget.svg + '</svg>';
+        }
+        if (promptEl) {
+          promptEl.textContent =
+            mode === 'flags'
+              ? 'Which country does this flag belong to?'
+              : 'What is the capital of ' + currentTarget.name + '?';
+        }
+        if (nextBtn) nextBtn.style.display = 'none';
+        if (statusEl) statusEl.textContent = 'Region: ' + currentTarget.region + '. Press 1-4 or tap an answer.';
+
+        if (choicesEl) {
+          choicesEl.innerHTML = '';
+          options.forEach(function (opt, idx) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'quiz-choice-btn';
+            btn.dataset.idx = String(idx);
+            const label = mode === 'flags' ? opt.name : opt.capital;
+            btn.innerHTML = '<span class="quiz-key-badge">' + (idx + 1) + '</span><span>' + label + '</span>';
+            btn.addEventListener('click', function () {
+              choose(idx);
+            });
+            choicesEl.appendChild(btn);
+          });
+        }
+      }
+
+      function choose(idx) {
+        if (answered || !options[idx]) return;
+        answered = true;
+        totalCount++;
+        const picked = options[idx];
+        const isCorrect = picked.name === currentTarget.name;
+        if (isCorrect) {
+          correctCount++;
+          streak++;
+        } else {
+          streak = 0;
+        }
+        updateScore();
+
+        const buttons = choicesEl ? choicesEl.querySelectorAll('.quiz-choice-btn') : [];
+        buttons.forEach(function (btn, i) {
+          btn.disabled = true;
+          if (options[i].name === currentTarget.name) btn.classList.add('correct');
+          else if (i === idx) btn.classList.add('wrong');
+        });
+
+        if (statusEl) {
+          statusEl.textContent = isCorrect
+            ? 'Correct. ' + currentTarget.name + ' (Capital: ' + currentTarget.capital + ').'
+            : 'Incorrect. That is ' + currentTarget.name + ' (Capital: ' + currentTarget.capital + ').';
+        }
+        if (nextBtn) nextBtn.style.display = 'inline-flex';
+      }
+
+      modeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          modeBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          mode = btn.getAttribute('data-mode') || 'flags';
+          nextQuestion();
+        });
+      });
+
+      regionBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          regionBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          region = btn.getAttribute('data-region') || 'all';
+          nextQuestion();
+        });
+      });
+
+      if (nextBtn) nextBtn.addEventListener('click', nextQuestion);
+
+      document.addEventListener('keydown', function (e) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (/^[1-4]$/.test(e.key) && !answered) {
+          e.preventDefault();
+          choose(parseInt(e.key, 10) - 1);
+        } else if (e.key === 'Enter' && answered) {
+          e.preventDefault();
+          nextQuestion();
+        }
+      });
+
+      nextQuestion();
+    })();
+  </script>
+</BaseLayout>

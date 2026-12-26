@@ -1,0 +1,346 @@
+---
+interface Props {
+  gameSlug: string;
+  gameTitle: string;
+  maxWidth?: string;
+}
+
+const { gameSlug, gameTitle, maxWidth = '680px' } = Astro.props;
+const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
+---
+
+<details
+  class="game-feedback-details"
+  style={`max-width: ${maxWidth}; margin: 16px auto 0;`}
+  data-feedback-game={gameSlug}
+  data-feedback-title={gameTitle}
+>
+  <summary class="gf-summary">
+    <span class="gf-summary-title">Leave feedback on {gameTitle}</span>
+    <span class="gf-summary-action mono">
+      <span class="gf-open-label">Open</span>
+      <span class="gf-close-label">Close</span>
+      <span class="gf-chevron" aria-hidden="true">+</span>
+    </span>
+  </summary>
+
+  <div class="gf-body">
+    <p style="font-size: 0.84rem; color: var(--text-secondary);">
+      Quick rating or spot a bug? Let me know and I will tune it.
+    </p>
+
+    <form class="gf-form" id="gameFeedbackForm" novalidate>
+      <div class="hp-field" aria-hidden="true">
+        <label for="gfWebsite">Website</label>
+        <input type="text" id="gfWebsite" name="website" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <div class="gf-row">
+        <span class="field-label">Rating</span>
+        <div class="gf-rating-bar" id="gfRatingBar" role="radiogroup" aria-label="Game rating from 1 to 5">
+          {
+            [1, 2, 3, 4, 5].map((n) => (
+              <button
+                type="button"
+                class="gf-rate-btn"
+                data-rating={String(n)}
+                aria-label={`Rate ${n} out of 5`}
+                aria-pressed="false"
+              >
+                {n}
+              </button>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="gf-row">
+        <span class="field-label">Quick Tags (Optional)</span>
+        <div class="gf-tags" id="gfTagBar">
+          {
+            TAGS.map((tag) => (
+              <button type="button" class="filter-btn gf-tag-btn" data-tag={tag} aria-pressed="false">
+                {tag}
+              </button>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="contact-row-two">
+        <div class="field-group">
+          <label class="field-label" for="gfNote">Note (Optional)</label>
+          <input
+            type="text"
+            id="gfNote"
+            name="message"
+            class="chat-input"
+            placeholder="What worked well or felt off?"
+            maxlength="1000"
+          />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="gfName">Name (Optional)</label>
+          <input
+            type="text"
+            id="gfName"
+            name="name"
+            class="chat-input"
+            placeholder="Your name"
+            maxlength="80"
+          />
+        </div>
+      </div>
+
+      <div id="gfTurnstile" class="turnstile-slot"></div>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <button type="submit" class="btn btn-secondary" id="gfSubmitBtn" style="min-height: 38px; padding: 7px 14px;">
+          [ Send Feedback ]
+        </button>
+        <span class="mono" style="font-size: 0.75rem; color: var(--text-muted);" id="gfStatus"></span>
+      </div>
+    </form>
+  </div>
+</details>
+
+<style>
+  .game-feedback-details {
+    width: 100%;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    transition: border-color var(--transition);
+  }
+
+  .game-feedback-details:hover,
+  .game-feedback-details[open] {
+    border-color: var(--border-strong);
+  }
+
+  .gf-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    user-select: none;
+  }
+
+  .gf-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .gf-summary-title {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: color var(--transition);
+  }
+
+  .gf-summary:hover .gf-summary-title,
+  .game-feedback-details[open] .gf-summary-title {
+    color: var(--text-primary);
+  }
+
+  .gf-summary-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  .gf-close-label {
+    display: none;
+  }
+
+  .game-feedback-details[open] .gf-open-label {
+    display: none;
+  }
+
+  .game-feedback-details[open] .gf-close-label {
+    display: inline;
+  }
+
+  .gf-chevron {
+    display: inline-block;
+    font-size: 0.95rem;
+    line-height: 1;
+    transition: transform 180ms ease;
+  }
+
+  .game-feedback-details[open] .gf-chevron {
+    transform: rotate(45deg);
+    color: var(--accent);
+  }
+
+  .gf-body {
+    padding: 0 18px 18px;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .gf-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .gf-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .gf-rating-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .gf-rate-btn {
+    width: 40px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    font-weight: 700;
+    transition: border-color var(--transition), background var(--transition), color var(--transition);
+  }
+
+  .gf-rate-btn:hover {
+    border-color: var(--accent-border);
+  }
+
+  .gf-rate-btn.active {
+    border-color: var(--accent-warm);
+    background: var(--accent-warm-dim);
+    color: var(--accent-warm);
+  }
+
+  .gf-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    'use strict';
+
+    const card = document.querySelector('[data-feedback-game]');
+    if (!card) return;
+
+    const game = card.getAttribute('data-feedback-game') || '';
+    const gameTitle = card.getAttribute('data-feedback-title') || game;
+    const rateBtns = card.querySelectorAll('.gf-rate-btn');
+    const tagBtns = card.querySelectorAll('.gf-tag-btn');
+    const form = document.getElementById('gameFeedbackForm');
+    const noteInput = document.getElementById('gfNote');
+    const nameInput = document.getElementById('gfName');
+    const hpInput = document.getElementById('gfWebsite');
+    const turnstileEl = document.getElementById('gfTurnstile');
+    const submitBtn = document.getElementById('gfSubmitBtn');
+    const statusEl = document.getElementById('gfStatus');
+
+    card.addEventListener('toggle', function () {
+      if (card.open && window.SiteTurnstile && turnstileEl) {
+        window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+      }
+    });
+
+    let selectedRating = 0;
+    const selectedTags = new Set();
+
+    rateBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectedRating = parseInt(btn.getAttribute('data-rating') || '0', 10) || 0;
+        rateBtns.forEach(function (b) {
+          const val = parseInt(b.getAttribute('data-rating') || '0', 10) || 0;
+          const isSelected = val <= selectedRating;
+          b.classList.toggle('active', isSelected);
+          b.setAttribute('aria-pressed', String(val === selectedRating));
+        });
+        if (statusEl) statusEl.textContent = '';
+      });
+    });
+
+    tagBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const tag = btn.getAttribute('data-tag') || '';
+        if (!tag) return;
+        if (selectedTags.has(tag)) {
+          selectedTags.delete(tag);
+          btn.classList.remove('active');
+          btn.setAttribute('aria-pressed', 'false');
+        } else {
+          selectedTags.add(tag);
+          btn.classList.add('active');
+          btn.setAttribute('aria-pressed', 'true');
+        }
+      });
+    });
+
+    if (form) {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!submitBtn || !statusEl) return;
+
+        if (selectedRating < 1 || selectedRating > 5) {
+          statusEl.textContent = 'Pick a rating from 1 to 5 first.';
+          return;
+        }
+
+        submitBtn.disabled = true;
+        statusEl.textContent = 'Sending...';
+
+        try {
+          const turnstileToken = window.SiteTurnstile
+            ? await window.SiteTurnstile.getToken(turnstileEl, { appearance: 'interaction-only' })
+            : '';
+          const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              game,
+              gameTitle,
+              rating: selectedRating,
+              tags: Array.from(selectedTags),
+              message: noteInput ? noteInput.value.trim() : '',
+              name: nameInput ? nameInput.value.trim() : '',
+              website: hpInput ? hpInput.value : '',
+              turnstileToken,
+            }),
+          });
+          const data = await res.json();
+          if (data.ok) {
+            if (noteInput) noteInput.value = '';
+            statusEl.textContent = data.message || 'Thanks for the feedback!';
+            if (window.showSiteToast) window.showSiteToast('Feedback sent');
+            setTimeout(function () {
+              card.removeAttribute('open');
+            }, 1400);
+          } else {
+            statusEl.textContent = data.message || 'Could not send feedback.';
+          }
+        } catch {
+          statusEl.textContent = 'Could not send feedback right now.';
+        } finally {
+          if (window.SiteTurnstile) window.SiteTurnstile.reset(turnstileEl);
+          submitBtn.disabled = false;
+        }
+      });
+    }
+  })();
+</script>

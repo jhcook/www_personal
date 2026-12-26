@@ -1,0 +1,423 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { PROFILE, PROJECTS } from '../data/profile';
+
+export const prerender = true;
+
+const posts = (await getCollection('blog')).sort(
+  (a, b) => new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime()
+);
+---
+
+<BaseLayout activeNav="home">
+  <main id="top" class="container">
+    <!-- 1. Visual Editorial Hero (about.me/jhcook replacement) -->
+    <section class="hero-card" aria-label="Introduction">
+      <div class="hero-banner">
+        <img
+          src="/images/hero-coast.jpg"
+          alt="New South Wales coastline at dusk"
+          loading="eager"
+        />
+        <div class="hero-banner-meta">
+          <span class="hero-pill-badge">
+            <span class="status-pulse" aria-hidden="true"></span>
+            AI &amp; DISTRIBUTED SYSTEMS
+          </span>
+          <span class="hero-pill-badge">{PROFILE.coordsLabel}</span>
+        </div>
+      </div>
+
+      <div class="hero-content">
+        <div class="hero-identity">
+          <div class="monogram-badge" style="overflow: hidden;" aria-label="Justin Cook portrait">
+            <img
+              src={PROFILE.avatarPath}
+              alt="Justin Cook"
+              style="width: 100%; height: 100%; object-fit: cover;"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <div
+              style="display: none; width: 100%; height: 100%; align-items: center; justify-content: center; font-family: var(--font-mono); font-weight: 700; font-size: 1.35rem; color: #edf2f7;"
+              aria-hidden="true"
+            >
+              JC
+            </div>
+          </div>
+
+          <div class="hero-title-group">
+            <div class="hero-name-row">
+              <h1>{PROFILE.name}</h1>
+              <span class="hero-location">{PROFILE.location}</span>
+            </div>
+            <p class="hero-tagline">{PROFILE.tagline}</p>
+          </div>
+        </div>
+
+        <p class="hero-headline">{PROFILE.headline}</p>
+
+        <div class="hero-bio">
+          {PROFILE.aboutMeParagraphs.map((paragraph) => <p>{paragraph}</p>)}
+        </div>
+
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary" id="heroAskBtn">[ Ask Virtual Justin ]</button>
+          <a href="/cv" class="btn btn-secondary">[ View CV ]</a>
+          <a href="/blog" class="btn btn-secondary">[ Read Blog ]</a>
+          <a href="/games" class="btn btn-secondary">[ Play Games ]</a>
+        </div>
+
+        <div class="link-hub" aria-label="External profiles and links">
+          <span class="link-hub-label">Links //</span>
+          <a class="pill-link" href={PROFILE.links.githubPersonal} target="_blank" rel="noopener noreferrer">
+            GitHub @jhcook
+          </a>
+          <a class="pill-link" href={PROFILE.links.githubSecnix} target="_blank" rel="noopener noreferrer">
+            GitHub @secnix
+          </a>
+          <a class="pill-link" href={PROFILE.links.linkedin} target="_blank" rel="noopener noreferrer">
+            LinkedIn
+          </a>
+          <a class="pill-link" href={PROFILE.links.agenticDev} target="_blank" rel="noopener noreferrer">
+            agentic-dev
+          </a>
+          <a class="pill-link" href={PROFILE.links.cvRepo} target="_blank" rel="noopener noreferrer">
+            CV on GitHub
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Spotlight Cards -->
+    <section aria-label="Highlights">
+      <div class="feature-banners">
+        <a href="/blog" class="feature-banner-card">
+          <img
+            src="/images/ai-systems.jpg"
+            alt="Minimalist architectural slate and glass prism geometry representing deterministic systems"
+            class="feature-banner-img"
+            loading="lazy"
+          />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">BLOG · ESSAYS &amp; FIELD NOTES</span>
+            <h3>Field Notes on Deterministic AI &amp; Distributed Systems</h3>
+            <p>
+              Essays on the Oracle Preflight Pattern, `agentic-dev`, production LLM governance, Kubernetes platform
+              engineering, and local Apple Silicon AI tooling.
+            </p>
+          </div>
+        </a>
+
+        <div class="feature-banner-card">
+          <a
+            href="https://chromewebstore.google.com/detail/readalong/eogoanglgpnbonphbdcgefjegjbdncmb"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <img
+              src="/images/readalong.jpg"
+              alt="Open book on dark slate beside an amber glass acoustic soundwave prism representing ReadAlong"
+              class="feature-banner-img"
+              loading="lazy"
+            />
+          </a>
+          <div class="feature-banner-body">
+            <span class="feature-kicker">READALONG · BROWSER EXTENSION</span>
+            <h3>Immersive Reading with System, Google &amp; ElevenLabs Voices</h3>
+            <p>
+              Privacy-first extension for Chrome, Firefox, Edge, and Safari with synchronized highlighting, dyslexia
+              font, speed control, and tailored narration via system voices, Google Cloud TTS, and ElevenLabs.
+            </p>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 8px;">
+              <a
+                href="https://chromewebstore.google.com/detail/readalong/eogoanglgpnbonphbdcgefjegjbdncmb"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="pill-link"
+              >
+                Chrome Web Store -&gt;
+              </a>
+              <a
+                href="https://addons.mozilla.org/en-US/firefox/addon/readalong/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="pill-link"
+              >
+                Firefox Add-ons -&gt;
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <a href="/games" class="feature-banner-card">
+          <img
+            src="/images/arcade-lab.jpg"
+            alt="Minimalist walnut and slate workbench with tactile geometric tiles"
+            class="feature-banner-img"
+            loading="lazy"
+          />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">THE ARCADE · 10 GAMES &amp; TOOLS</span>
+            <h3>Classic Puzzles, Word Games &amp; Brain Teasers</h3>
+            <p>
+              Ten quick, ad-free games for kids and adults: Wordle, Wordle Solver, Hangman, Sudoku, Math Sprint, World
+              Flags, Word Hive, Memory Match, Typing Test, and 2048.
+            </p>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- 2. The Throughline -->
+    <section id="throughline" aria-labelledby="throughline-heading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">01 //</span>
+          <h2 id="throughline-heading">The Throughline</h2>
+        </div>
+        <a href="/cv" class="section-more-link">Full Printable CV -&gt;</a>
+      </div>
+
+      <div class="timeline">
+        <article class="timeline-item">
+          <span class="timeline-node" aria-hidden="true"></span>
+          <div class="timeline-meta">CURRENT FOCUS · AGENTIC AI &amp; DISTRIBUTED SYSTEMS</div>
+          <h3>Deterministic LLM Governance &amp; Platform Engineering</h3>
+          <p>
+            Architecting practical agentic platforms across Claude, Google Gemini, AWS Bedrock, Microsoft Copilot, and
+            Model Context Protocol (MCP) integrations, building open-source governance frameworks like
+            <strong>agentic-dev</strong>, <strong>agentic-rag</strong>, and the <strong>Oracle Preflight Pattern</strong>
+            to reduce hallucinations and make autonomous workflows safe in production.
+          </p>
+        </article>
+
+        <article class="timeline-item">
+          <span class="timeline-node" aria-hidden="true"></span>
+          <div class="timeline-meta">GLOBAL TRACK RECORD · SYDNEY, LONDON &amp; MOSCOW</div>
+          <h3>Cloud-Native Transformations, SRE &amp; Regulated Infrastructure</h3>
+          <p>
+            Three decades leading platform engineering, SRE, and operations across Australia, the UK, and Russia, from
+            migrating petabyte-scale databases and EC2 workloads to Kubernetes at PropertyMe and saving ~$1M/year in
+            cloud consolidation at AutoGrid Systems (ahead of its acquisition by Schneider Electric), to founding Secnix
+            Systems in the UK and running high-performance trading infrastructure in Moscow. Earlier foundations
+            include a B.S. in Computer Science ({PROFILE.education.honors}, {PROFILE.education.institution}) and
+            technical service in the U.S. Navy.
+          </p>
+        </article>
+      </div>
+
+    </section>
+
+    <!-- 3. Projects & GitHub Showcase -->
+    <section id="projects" aria-labelledby="projects-heading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">02 //</span>
+          <h2 id="projects-heading">Projects &amp; GitHub Lab</h2>
+        </div>
+        <span class="section-sub">OPEN SOURCE, PLATFORMS &amp; LABS</span>
+      </div>
+
+      <div class="filter-bar" role="tablist" aria-label="Filter projects by status">
+        <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true">
+          All ({PROJECTS.length})
+        </button>
+        <button type="button" class="filter-btn" data-filter="active" role="tab" aria-selected="false">
+          Open Source / Active
+        </button>
+        <button type="button" class="filter-btn" data-filter="dev" role="tab" aria-selected="false">
+          In Development
+        </button>
+        <button type="button" class="filter-btn" data-filter="shipped" role="tab" aria-selected="false">
+          Shipped
+        </button>
+        <button type="button" class="filter-btn" data-filter="lab" role="tab" aria-selected="false">Lab</button>
+      </div>
+
+      <div class="projects-grid">
+        {
+          PROJECTS.map((project) => {
+            const primaryLink = project.links?.[0];
+            return (
+              <article class="project-card" data-status={project.statusKey}>
+                <div>
+                  <div class="project-top">
+                    <h3 class={`project-title ${project.codeTitle ? 'code-title' : ''}`}>
+                      {primaryLink ? (
+                        <a
+                          href={primaryLink.href}
+                          target={primaryLink.href.startsWith('http') ? '_blank' : undefined}
+                          rel={primaryLink.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                          class="project-title-link"
+                        >
+                          {project.title}
+                        </a>
+                      ) : (
+                        project.title
+                      )}
+                    </h3>
+                    <span
+                      class={`status-badge ${project.statusVariant === 'active' ? 'active' : project.statusVariant === 'shipped' ? 'shipped' : ''}`}
+                    >
+                      {project.statusLabel}
+                    </span>
+                  </div>
+                  <p class="project-desc" set:html={project.descriptionHtml} />
+                </div>
+                <div class="project-footer">
+                  <div class="project-links">
+                    {project.links ? (
+                      project.links.map((link) => (
+                        <a
+                          class="pill-link"
+                          href={link.href}
+                          target={link.href.startsWith('http') ? '_blank' : undefined}
+                          rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                        >
+                          {link.label.includes('->') ? link.label : `${link.label} ->`}
+                        </a>
+                      ))
+                    ) : (
+                      <span class="mono" style="font-size: 0.75rem; color: var(--text-muted);">
+                        {project.stackLabel}
+                      </span>
+                    )}
+                  </div>
+                  <button type="button" class="project-ask-btn" data-ask={project.askPrompt}>
+                    Ask AI -&gt;
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        }
+      </div>
+    </section>
+
+    <!-- 4. Latest Blog Posts -->
+    <section id="blog-preview" aria-labelledby="blog-heading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">03 //</span>
+          <h2 id="blog-heading">Latest from the Blog</h2>
+        </div>
+        <a href="/blog" class="section-more-link">All Posts -&gt;</a>
+      </div>
+
+      <div class="blog-grid">
+        {
+          posts.slice(0, 4).map((post) => (
+            <a href={`/blog/${post.slug}`} class="blog-card">
+              {post.data.coverImage && (
+                <img src={post.data.coverImage} alt={post.data.title} class="blog-card-img" loading="lazy" />
+              )}
+              <div class="blog-card-body">
+                <div class="note-meta">
+                  <span>{post.data.category}</span>
+                  <span>{post.data.pubDate}</span>
+                  <span>{post.data.readTime}</span>
+                </div>
+                <div class="blog-card-title">{post.data.title}</div>
+                <div class="blog-card-desc">{post.data.description}</div>
+              </div>
+            </a>
+          ))
+        }
+      </div>
+    </section>
+
+    <!-- 5. Roots, Off-Duty & Contact -->
+    <section id="off-duty" aria-labelledby="offduty-heading">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">04 //</span>
+          <h2 id="offduty-heading">Roots, Off-Duty &amp; Contact</h2>
+        </div>
+        <span class="section-sub">NORTH TEXAS TO SYDNEY, NSW</span>
+      </div>
+
+      <div class="offduty-card">
+        <div class="offduty-text" style="display: flex; flex-direction: column; gap: 14px;">
+          <p>
+            I grew up on the <strong>plains of North Texas</strong>, where people from the{' '}
+            <strong>Greatest Generation</strong> had a profound impact on my formative years, instilling quiet
+            self-reliance, practical craftsmanship, and accountability that still shape how I show up as a person and
+            an engineer today.
+          </p>
+          <p>
+            These days I am based in <strong>Sydney, NSW</strong> with my dog{' '}
+            <strong>Molly</strong> (an F1b blue merle Cavoodle), my picture-perfect blue point Ragdoll cat{' '}
+            <strong>Monty</strong>, and twin daughters. Off the keyboard, I split time between a{' '}
+            <strong>LandCruiser Prado (LC250)</strong> and a{' '}
+            <strong>Mercedes-Benz E220 CDI (W212)</strong>, fueled by long black coffee, 90s grunge, and
+            espionage or true-crime documentaries.
+          </p>
+          <div class="pet-strip" aria-label="Pets">
+            <figure class="pet-card">
+              <img src="/images/molly.jpg" alt="Molly, F1b blue merle Cavoodle" loading="lazy" />
+              <figcaption>
+                <strong>Molly</strong>
+                <span>F1b Blue Merle Cavoodle</span>
+              </figcaption>
+            </figure>
+            <figure class="pet-card">
+              <img src="/images/monty.jpg" alt="Monty, blue point Ragdoll cat" loading="lazy" />
+              <figcaption>
+                <strong>Monty</strong>
+                <span>Blue Point Ragdoll</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="contact-panel">
+          <div class="contact-panel-title">Direct Links</div>
+          <div class="contact-links">
+            <a class="contact-link" href={PROFILE.links.githubPersonal} target="_blank" rel="noopener noreferrer">
+              <span>GitHub @jhcook</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href={PROFILE.links.agenticDevSecnix} target="_blank" rel="noopener noreferrer">
+              <span>secnix / agentic-dev</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href={PROFILE.links.linkedin} target="_blank" rel="noopener noreferrer">
+              <span>LinkedIn</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href="/contact">
+              <span>Email / WhatsApp</span>
+              <span>-&gt;</span>
+            </a>
+            <a class="contact-link" href="/cv">
+              <span>Printable CV</span>
+              <span>-&gt;</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script is:inline>
+    (function () {
+      const filterBtns = document.querySelectorAll('.filter-btn');
+      const projectCards = document.querySelectorAll('.project-card');
+      filterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const filter = btn.getAttribute('data-filter');
+          filterBtns.forEach(function (b) {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+          projectCards.forEach(function (card) {
+            const status = card.getAttribute('data-status');
+            card.classList.toggle('hidden', filter !== 'all' && status !== filter);
+          });
+        });
+      });
+    })();
+  </script>
+</BaseLayout>

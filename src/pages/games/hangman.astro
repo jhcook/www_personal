@@ -1,0 +1,306 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+import { HANGMAN_DICTIONARY } from '../../data/hangman-dictionary';
+
+export const prerender = true;
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const TOTAL_HANGMAN_WORDS =
+  HANGMAN_DICTIONARY.easy.length +
+  HANGMAN_DICTIONARY.medium.length +
+  HANGMAN_DICTIONARY.hard.length +
+  HANGMAN_DICTIONARY.expert.length;
+---
+
+<BaseLayout
+  title="Hangman | Justin Cook"
+  description="Multi-level Hangman across 4 difficulty tiers from Easy to Expert with hints and streak tracking."
+  activeNav="games"
+>
+  <main class="container">
+    <div style="max-width: 720px; margin: 0 auto; width: 100%;">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+        <a href="/games" class="pill-link">&lt;- Back to Arcade</a>
+        <span class="mono" style="font-size: 0.74rem; color: var(--text-muted);">
+          {TOTAL_HANGMAN_WORDS}-WORD TIERED DICTIONARY
+        </span>
+      </div>
+
+      <section class="game-panel" aria-labelledby="hangman-heading">
+        <div class="project-top" style="margin-bottom: 0;">
+          <div>
+            <h1 id="hangman-heading" style="font-size: 1.55rem;">Hangman</h1>
+            <p class="mono" style="font-size: 0.75rem; color: var(--text-muted);" id="hangmanCategory">
+              LOADING CATEGORY...
+            </p>
+          </div>
+          <button type="button" class="icon-btn" id="hangmanNewBtn">New Word</button>
+        </div>
+
+        <div class="filter-bar" style="margin-bottom: 0;" role="tablist" aria-label="Hangman difficulty level">
+          <button type="button" class="filter-btn hm-level-btn" data-level="easy" role="tab" aria-selected="false">
+            Easy (8)
+          </button>
+          <button
+            type="button"
+            class="filter-btn hm-level-btn active"
+            data-level="medium"
+            role="tab"
+            aria-selected="true"
+          >
+            Medium (6)
+          </button>
+          <button type="button" class="filter-btn hm-level-btn" data-level="hard" role="tab" aria-selected="false">
+            Hard (6)
+          </button>
+          <button type="button" class="filter-btn hm-level-btn" data-level="expert" role="tab" aria-selected="false">
+            Expert (5)
+          </button>
+        </div>
+
+        <div class="hangman-stage">
+          <svg
+            width="120"
+            height="120"
+            viewBox="0 0 120 120"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-label="Hangman progress figure"
+            style="color: var(--text-secondary); flex-shrink: 0;"
+          >
+            <line x1="14" y1="110" x2="72" y2="110" stroke="var(--border-strong)"></line>
+            <line x1="30" y1="110" x2="30" y2="14" stroke="var(--border-strong)"></line>
+            <line x1="30" y1="14" x2="80" y2="14" stroke="var(--border-strong)"></line>
+            <line x1="80" y1="14" x2="80" y2="28" stroke="var(--border-strong)"></line>
+            <circle id="hmPart0" cx="80" cy="39" r="11" stroke="var(--accent)" style="opacity: 0;"></circle>
+            <line id="hmPart1" x1="80" y1="50" x2="80" y2="79" stroke="var(--accent)" style="opacity: 0;"></line>
+            <line id="hmPart2" x1="80" y1="58" x2="64" y2="71" stroke="var(--accent)" style="opacity: 0;"></line>
+            <line id="hmPart3" x1="80" y1="58" x2="96" y2="71" stroke="var(--accent)" style="opacity: 0;"></line>
+            <line id="hmPart4" x1="80" y1="79" x2="66" y2="99" stroke="var(--accent)" style="opacity: 0;"></line>
+            <line id="hmPart5" x1="80" y1="79" x2="94" y2="99" stroke="var(--accent)" style="opacity: 0;"></line>
+            <line id="hmPart6" x1="75" y1="36" x2="78" y2="39" stroke="var(--gate-block)" style="opacity: 0;"></line>
+            <line id="hmPart7" x1="82" y1="36" x2="85" y2="39" stroke="var(--gate-block)" style="opacity: 0;"></line>
+          </svg>
+
+          <div style="display: flex; flex-direction: column; gap: 6px; flex: 1;">
+            <div class="mono" style="font-size: 0.74rem; color: var(--accent);" id="hangmanLevelMeta">
+              MEDIUM · 6 TRIES
+            </div>
+            <div style="font-size: 0.85rem; color: var(--text-secondary);" id="hangmanHintText">
+              Hint: loading...
+            </div>
+            <button
+              type="button"
+              class="icon-btn"
+              id="hangmanRevealHintBtn"
+              style="width: fit-content; display: none;"
+            >
+              Reveal Hint
+            </button>
+            <div class="mono" style="font-size: 0.72rem; color: var(--text-muted);" id="hangmanStreak">
+              Streak: 0
+            </div>
+          </div>
+        </div>
+
+        <div class="hangman-word" id="hangmanWord">_ _ _ _ _</div>
+
+        <div class="alpha-grid" id="hangmanKeyboard" aria-label="Hangman letter buttons">
+          {
+            ALPHABET.map((letter) => (
+              <button type="button" class="alpha-btn" data-letter={letter}>
+                {letter}
+              </button>
+            ))
+          }
+        </div>
+
+        <div class="game-status" id="hangmanStatus">Wrong guesses: 0 / 6</div>
+      </section>
+
+      <GameFeedback gameSlug="hangman" gameTitle="Hangman" maxWidth="720px" />
+    </div>
+  </main>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const hangmanWord = document.getElementById('hangmanWord');
+      const hangmanCategory = document.getElementById('hangmanCategory');
+      const hangmanLevelMeta = document.getElementById('hangmanLevelMeta');
+      const hangmanHintText = document.getElementById('hangmanHintText');
+      const hangmanRevealHintBtn = document.getElementById('hangmanRevealHintBtn');
+      const hangmanStreakEl = document.getElementById('hangmanStreak');
+      const hangmanStatus = document.getElementById('hangmanStatus');
+      const hangmanNewBtn = document.getElementById('hangmanNewBtn');
+      const alphaBtns = document.querySelectorAll('.alpha-btn');
+      const levelBtns = document.querySelectorAll('.hm-level-btn');
+
+      let hmLevel = 'medium';
+      let hmSeed = 1;
+      let hmGuessed = [];
+      let hmOver = false;
+      let hmHintRevealed = false;
+      let hmCurrentHint = '';
+      let hmStreak = 0;
+
+      try {
+        hmStreak = Number(localStorage.getItem('jhcook-hm-streak') || '0') || 0;
+      } catch {}
+
+      function updateGallows(wrongCount, maxWrong) {
+        const totalParts = 8;
+        const scaled = maxWrong > 0 ? Math.round((wrongCount / maxWrong) * totalParts) : 0;
+        for (let i = 0; i < totalParts; i++) {
+          const el = document.getElementById('hmPart' + i);
+          if (el) el.style.opacity = i < scaled ? '1' : '0';
+        }
+      }
+
+      function renderHangman(data) {
+        hmSeed = data.seed;
+        hmGuessed = data.guessed || [];
+        hmOver = data.status !== 'playing';
+        hmCurrentHint = data.hint || '';
+
+        if (hangmanCategory) {
+          hangmanCategory.textContent =
+            'CATEGORY: ' + data.category.toUpperCase() + ' · ' + data.dictionarySize + ' WORDS IN LEVEL';
+        }
+        if (hangmanLevelMeta) {
+          hangmanLevelMeta.textContent = data.levelLabel.toUpperCase() + ' · ' + data.maxWrong + ' TRIES';
+        }
+        if (hangmanWord) hangmanWord.textContent = data.masked.split('').join(' ');
+
+        const showHint = data.showHintByDefault || hmHintRevealed || hmOver;
+        if (hangmanHintText) {
+          hangmanHintText.textContent = showHint
+            ? 'Hint: ' + hmCurrentHint
+            : 'Hint hidden on ' + data.levelLabel + ' mode.';
+        }
+        if (hangmanRevealHintBtn) {
+          hangmanRevealHintBtn.style.display = showHint ? 'none' : 'inline-block';
+        }
+
+        updateGallows(data.wrongCount, data.maxWrong);
+
+        const correctSet = new Set(data.correctLetters || []);
+        const wrongSet = new Set(data.wrongLetters || []);
+
+        alphaBtns.forEach(function (btn) {
+          const ch = btn.getAttribute('data-letter');
+          btn.disabled = hmOver || hmGuessed.includes(ch);
+          btn.style.borderColor = '';
+          btn.style.color = '';
+          if (correctSet.has(ch)) {
+            btn.style.borderColor = 'var(--gate-pass)';
+            btn.style.color = 'var(--gate-pass)';
+          } else if (wrongSet.has(ch)) {
+            btn.style.borderColor = 'var(--border)';
+          }
+        });
+
+        if (data.status === 'won') {
+          hmStreak++;
+          try { localStorage.setItem('jhcook-hm-streak', String(hmStreak)); } catch {}
+          if (hangmanStatus) {
+            hangmanStatus.textContent =
+              'Solved! Word: ' + data.reveal + ' (' + data.wrongCount + '/' + data.maxWrong + ' misses)';
+          }
+        } else if (data.status === 'lost') {
+          hmStreak = 0;
+          try { localStorage.setItem('jhcook-hm-streak', '0'); } catch {}
+          if (hangmanStatus) hangmanStatus.textContent = 'Game over. The word was: ' + data.reveal;
+        } else if (hangmanStatus) {
+          hangmanStatus.textContent = 'Wrong guesses: ' + data.wrongCount + ' / ' + data.maxWrong;
+        }
+
+        if (hangmanStreakEl) hangmanStreakEl.textContent = 'Streak: ' + hmStreak;
+      }
+
+      async function initHangman(level) {
+        hmLevel = level || hmLevel;
+        hmHintRevealed = false;
+        levelBtns.forEach(function (b) {
+          const active = b.getAttribute('data-level') === hmLevel;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        try {
+          const res = await fetch('/api/games/hangman?level=' + encodeURIComponent(hmLevel));
+          const data = await res.json();
+          renderHangman(data);
+        } catch {
+          if (hangmanStatus) hangmanStatus.textContent = 'Could not load a new word right now.';
+        }
+      }
+
+      async function submitHangmanLetter(letter) {
+        if (!letter || hmOver || hmGuessed.includes(letter)) return;
+        const btn = document.querySelector('.alpha-btn[data-letter="' + letter + '"]');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await fetch('/api/games/hangman', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              level: hmLevel,
+              seed: hmSeed,
+              guessed: hmGuessed,
+              letter: letter,
+            }),
+          });
+          const data = await res.json();
+          renderHangman(data);
+        } catch {
+          if (hangmanStatus) hangmanStatus.textContent = 'Failed to submit letter.';
+        }
+      }
+
+      alphaBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const letter = btn.getAttribute('data-letter');
+          if (letter) submitHangmanLetter(letter);
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+        if (e.key === 'Enter' && hmOver) {
+          e.preventDefault();
+          initHangman(hmLevel);
+          return;
+        }
+        if (/^[a-zA-Z]$/.test(e.key)) {
+          submitHangmanLetter(e.key.toUpperCase());
+        }
+      });
+
+      levelBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const lvl = btn.getAttribute('data-level');
+          if (lvl) initHangman(lvl);
+        });
+      });
+
+      if (hangmanRevealHintBtn) {
+        hangmanRevealHintBtn.addEventListener('click', function () {
+          hmHintRevealed = true;
+          if (hangmanHintText) hangmanHintText.textContent = 'Hint: ' + hmCurrentHint;
+          hangmanRevealHintBtn.style.display = 'none';
+        });
+      }
+
+      if (hangmanNewBtn) hangmanNewBtn.addEventListener('click', function () { initHangman(hmLevel); });
+
+      initHangman('medium');
+    })();
+  </script>
+</BaseLayout>

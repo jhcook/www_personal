@@ -1,0 +1,416 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Word Hive | Justin Cook Arcade"
+  description="Build words from a 7-letter geometric honeycomb using the center gold letter. Full keyboard and mobile touch support."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>Word Hive</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 620px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="hiveSetBar">
+            <button type="button" class="filter-btn active" data-set="0">Hive #1</button>
+            <button type="button" class="filter-btn" data-set="1">Hive #2</button>
+            <button type="button" class="filter-btn" data-set="2">Hive #3</button>
+            <button type="button" class="filter-btn" data-set="3">Hive #4</button>
+          </div>
+          <div class="mono" style="font-size: 0.78rem; color: var(--accent-warm);" id="hiveRank">
+            Rank: Beginner (0 pts)
+          </div>
+        </div>
+
+        <div class="hive-input-line" id="hiveCurrent" aria-live="polite">&nbsp;</div>
+
+        <div class="hive-svg-wrap">
+          <svg id="hiveSvg" viewBox="0 0 280 260" class="hive-svg" aria-label="Seven-letter honeycomb"></svg>
+        </div>
+
+        <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="hiveDelBtn" style="min-height: 42px;">Delete</button>
+          <button type="button" class="btn btn-secondary" id="hiveShuffleBtn" style="min-height: 42px;">Shuffle (Space)</button>
+          <button type="button" class="btn btn-primary" id="hiveEnterBtn" style="min-height: 42px;">Enter</button>
+        </div>
+
+        <div class="game-status" id="hiveStatus">
+          Make 4+ letter words using the gold center letter. Letters can repeat. Type or tap hexes.
+        </div>
+
+        <div style="background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px;">
+          <div class="mono" style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 8px;" id="hiveFoundHeader">
+            FOUND WORDS (0)
+          </div>
+          <div id="hiveFoundList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="word-hive" gameTitle="Word Hive" maxWidth="620px" />
+    </section>
+  </main>
+
+  <style>
+    .hive-input-line {
+      min-height: 46px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      border-bottom: 2px solid var(--border-strong);
+      padding-bottom: 6px;
+      max-width: 340px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .hive-svg-wrap {
+      display: flex;
+      justify-content: center;
+    }
+
+    .hive-svg {
+      width: 260px;
+      height: 242px;
+      user-select: none;
+    }
+
+    .hive-hex {
+      cursor: pointer;
+      transition: transform 90ms ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .hive-hex:active {
+      transform: scale(0.93);
+    }
+
+    .hive-hex polygon {
+      fill: var(--bg-elevated);
+      stroke: var(--border-strong);
+      stroke-width: 2;
+      transition: fill 120ms ease, stroke 120ms ease;
+    }
+
+    .hive-hex:hover polygon {
+      stroke: var(--accent);
+    }
+
+    .hive-hex.center polygon {
+      fill: var(--ua-yellow);
+      stroke: var(--ua-yellow);
+    }
+
+    .hive-hex text {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      fill: var(--text-primary);
+      pointer-events: none;
+    }
+
+    .hive-hex.center text {
+      fill: #0d1117;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const PUZZLES = [
+        {
+          center: 'A',
+          outer: ['C', 'E', 'L', 'N', 'P', 'T'],
+          pangram: 'PLANET',
+          words: [
+            'PLANET','PLANT','PLATE','PLACE','PLANE','PALACE','PATENT','PETAL','PALE','PANE','PANT','PATE','PEAL','PEAT','PLAN','PLAT','PLEA',
+            'TALE','TAPE','TEAL','LACE','LANE','LATE','LEAN','LEAP','LENT','ACNE','ACTA','ALAE','ANTE','APEX','CALF','CALL','CANE','CANT',
+            'CAPE','CATS','CLAN','CLAP','CLEAN','CLEAT','EATEN','ELATE','ENACT','LANCE','LAPEL','LATTE','LEANT','LEAPT','NATAL','NEAT',
+            'PACE','PACT','PAEAN','PALATE','PANEL','PAPA','PATELLA','PEANUT','PECAN','PENAL','PETAL','PLACATE','PLANET','PLANT','PLATE',
+            'PLEAT','TACT','TALC','TALL','TAPA','TAPE','TATTLE','TEAT','TENANT','ANTENNA','ATTAIN','CATTLE','CANNON','CANAL','CATALAN',
+            'EAGLE','CAPTAIN','CAPABLE','PALETTE','PANTED','CLEAN','ENACT','LANCET','LATENT','PALATE','PATENT','PLACATE','PLANET','TENANT'
+          ],
+        },
+        {
+          center: 'O',
+          outer: ['C', 'D', 'E', 'G', 'N', 'R'],
+          pangram: 'ENCODER',
+          words: [
+            'CODE','CODED','CODER','CONE','CONED','CORD','CORDON','CORE','CORED','CORN','CORNER','CORNERED','CRONE','DECODE','DECODER',
+            'DECOR','DODO','DOER','DONE','DONG','DOOR','DRONE','DRONED','ENCODE','ENCODED','ENCODER','GONG','GOOD','GORE','GORED','GROG',
+            'NEON','NODE','NONE','NOON','NORD','ODOR','OGRE','ONCE','OOZE','ORDER','ORDERED','OREG','RECODE','RECODED','RECORD','RECORDED',
+            'REDO','RODE','RODEO','ROOF','ROOK','ROOM','ROOT','CONDONE','CONDONED','CONGO','CORONER','CROON','CROONED','CROONER','DONOR',
+            'ENCORE','ENCORED','ENGORGE','ERODE','ERODED','GORGE','GORGED','NEGRO','NOODLE','ONION','ORDER','RECON','RODEO','RONDO'
+          ],
+        },
+        {
+          center: 'I',
+          outer: ['B', 'D', 'E', 'G', 'N', 'R'],
+          pangram: 'BRIDGING',
+          words: [
+            'BIDE','BIER','BIND','BINDER','BINDING','BING','BINGE','BINGED','BIRD','BIRDIE','BRIDE','BRIDGE','BRIDGED','BRIDGING','BRIE',
+            'BRIG','BRIN','BRINE','BRINED','BRING','BRINGING','DIED','DINE','DINED','DINER','DING','DINGED','DINGER','DINGING','DIRE',
+            'DIRGE','DRIED','DRIER','EDGING','EIDER','GIBE','GIBED','GIRD','GIRDED','GRID','GRIN','GRIND','GRINDER','GRINDING','GRINNED',
+            'GRINNING','IBID','INBRED','INDEED','INGRAIN','INNER','NIGH','NINE','REBIND','REIGN','REIGNED','RIDE','RIDER','RIDGE','RIDGED',
+            'RIDING','RIND','RING','RINGED','RINGER','RINGING','BEING','BEGIN','BEGINNING','BINGING','BRIDGING','DINING','ENDING','GIBING'
+          ],
+        },
+        {
+          center: 'S',
+          outer: ['A', 'E', 'H', 'M', 'R', 'T'],
+          pangram: 'HAMSTER',
+          words: [
+            'ARES','ARMS','ARTS','ASHES','ASSET','EARS','EAST','EATS','ERAS','HAMS','HAMSTER','HAMSTERS','HARE','HARES','HARMS','HARSH',
+            'HASTE','HATES','HEARS','HEATS','HERS','MARE','MARES','MARS','MARSH','MASH','MASHER','MASS','MAST','MASTER','MASTERS','MATES',
+            'MATHS','MATS','MEATS','MESA','MESH','MESS','RAMS','RASH','RATES','RATS','REAMS','REST','RESTS','SAME','SASH','SATE','SATES',
+            'SEAM','SEAMS','SEAR','SEARS','SEAT','SEATS','SEER','SEERS','SERA','SETS','SHAM','SHAME','SHAMES','SHAMS','SHARE','SHARES',
+            'SHEA','SHEAR','SHEARS','SHEET','SHEETS','SMASH','SMASHER','SMART','SMARTS','SMEAR','SMEARS','STAR','STARE','STARES','STARS',
+            'START','STARTS','STASH','STATE','STATES','STEAM','STEAMER','STEAMS','STEER','STEERS','STEM','STEMS','STRATA','STREAM','STREAMS',
+            'STRESS','TAMES','TARS','TASK','TASTE','TASTER','TASTES','TEAMS','TEARS','TEASE','TEASER','TEASES','TERMS','TEST','TESTS','TRASH',
+            'TREES','TSAR','TSARS'
+          ],
+        },
+      ];
+
+      // Filter puzzle word lists strictly to valid words containing center + only allowed letters
+      PUZZLES.forEach(function (p) {
+        const allowed = new Set([p.center].concat(p.outer));
+        const clean = new Set();
+        p.words.forEach(function (w) {
+          const u = w.toUpperCase();
+          if (u.length >= 4 && u.includes(p.center)) {
+            let ok = true;
+            for (let i = 0; i < u.length; i++) {
+              if (!allowed.has(u[i])) { ok = false; break; }
+            }
+            if (ok) clean.add(u);
+          }
+        });
+        p.validSet = clean;
+      });
+
+      const svgEl = document.getElementById('hiveSvg');
+      const currentEl = document.getElementById('hiveCurrent');
+      const statusEl = document.getElementById('hiveStatus');
+      const rankEl = document.getElementById('hiveRank');
+      const foundHeader = document.getElementById('hiveFoundHeader');
+      const foundList = document.getElementById('hiveFoundList');
+      const delBtn = document.getElementById('hiveDelBtn');
+      const shuffleBtn = document.getElementById('hiveShuffleBtn');
+      const enterBtn = document.getElementById('hiveEnterBtn');
+      const setBtns = document.querySelectorAll('#hiveSetBar [data-set]');
+
+      let puzzleIdx = 0;
+      let outerOrder = [];
+      let typed = '';
+      let found = new Set();
+      let points = 0;
+
+      const HEX_POS = [
+        { x: 140, y: 130, center: true },
+        { x: 140, y: 58 },
+        { x: 202, y: 94 },
+        { x: 202, y: 166 },
+        { x: 140, y: 202 },
+        { x: 78, y: 166 },
+        { x: 78, y: 94 },
+      ];
+
+      function hexPoints(cx, cy, r) {
+        const pts = [];
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 180) * (60 * i);
+          pts.push((cx + r * Math.cos(ang)).toFixed(1) + ',' + (cy + r * Math.sin(ang)).toFixed(1));
+        }
+        return pts.join(' ');
+      }
+
+      function renderHive() {
+        if (!svgEl) return;
+        const p = PUZZLES[puzzleIdx];
+        const letters = [p.center].concat(outerOrder);
+        svgEl.innerHTML = '';
+
+        HEX_POS.forEach(function (pos, i) {
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          g.setAttribute('class', 'hive-hex' + (pos.center ? ' center' : ''));
+          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          poly.setAttribute('points', hexPoints(pos.x, pos.y, 33));
+          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          text.setAttribute('x', String(pos.x));
+          text.setAttribute('y', String(pos.y + 8));
+          text.setAttribute('text-anchor', 'middle');
+          text.textContent = letters[i];
+          g.appendChild(poly);
+          g.appendChild(text);
+          g.addEventListener('click', function () {
+            addLetter(letters[i]);
+          });
+          svgEl.appendChild(g);
+        });
+      }
+
+      function renderCurrent() {
+        if (!currentEl) return;
+        const p = PUZZLES[puzzleIdx];
+        if (!typed) {
+          currentEl.innerHTML = '&nbsp;';
+          return;
+        }
+        currentEl.innerHTML = typed
+          .split('')
+          .map(function (ch) {
+            return ch === p.center
+              ? '<span style="color: var(--accent-warm);">' + ch + '</span>'
+              : '<span>' + ch + '</span>';
+          })
+          .join('');
+      }
+
+      function updateRankAndFound() {
+        const p = PUZZLES[puzzleIdx];
+        const total = p.validSet.size;
+        const pct = found.size / Math.max(1, total);
+        let rank = 'Beginner';
+        if (pct >= 0.75) rank = 'Genius';
+        else if (pct >= 0.5) rank = 'Scholar';
+        else if (pct >= 0.25) rank = 'Builder';
+        else if (pct >= 0.1) rank = 'Explorer';
+        if (rankEl) rankEl.textContent = 'Rank: ' + rank + ' (' + points + ' pts)';
+        if (foundHeader) foundHeader.textContent = 'FOUND WORDS (' + found.size + ' / ' + total + ')';
+        if (foundList) {
+          foundList.innerHTML = '';
+          Array.from(found)
+            .sort()
+            .forEach(function (w) {
+              const chip = document.createElement('span');
+              chip.className = 'pill-link';
+              chip.textContent = w;
+              foundList.appendChild(chip);
+            });
+        }
+      }
+
+      function loadPuzzle(idx) {
+        puzzleIdx = idx;
+        outerOrder = PUZZLES[idx].outer.slice();
+        typed = '';
+        found = new Set();
+        points = 0;
+        renderHive();
+        renderCurrent();
+        updateRankAndFound();
+        if (statusEl) {
+          statusEl.textContent =
+            'Hive #' + (idx + 1) + ' ready. Build 4+ letter words using the gold center letter (' + PUZZLES[idx].center + ').';
+        }
+      }
+
+      function addLetter(ch) {
+        const p = PUZZLES[puzzleIdx];
+        const allowed = new Set([p.center].concat(p.outer));
+        if (!allowed.has(ch) || typed.length >= 16) return;
+        typed += ch;
+        renderCurrent();
+      }
+
+      function submitWord() {
+        const p = PUZZLES[puzzleIdx];
+        const w = typed.toUpperCase();
+        typed = '';
+        renderCurrent();
+
+        if (w.length < 4) {
+          if (statusEl) statusEl.textContent = 'Too short. Words must be at least 4 letters.';
+          return;
+        }
+        if (!w.includes(p.center)) {
+          if (statusEl) statusEl.textContent = 'Missing the gold center letter (' + p.center + ').';
+          return;
+        }
+        if (found.has(w)) {
+          if (statusEl) statusEl.textContent = 'Already found ' + w + '.';
+          return;
+        }
+        if (!p.validSet.has(w)) {
+          if (statusEl) statusEl.textContent = w + ' is not in this hive dictionary.';
+          return;
+        }
+
+        found.add(w);
+        const unique = new Set(w.split(''));
+        const isPangram = unique.size === 7;
+        const pts = (w.length === 4 ? 1 : w.length) + (isPangram ? 7 : 0);
+        points += pts;
+        updateRankAndFound();
+        if (statusEl) {
+          statusEl.textContent = isPangram
+            ? 'PANGRAM! ' + w + ' (+' + pts + ' pts).'
+            : 'Found ' + w + ' (+' + pts + ' pts).';
+        }
+      }
+
+      function shuffleOuter() {
+        for (let i = outerOrder.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = outerOrder[i];
+          outerOrder[i] = outerOrder[j];
+          outerOrder[j] = t;
+        }
+        renderHive();
+      }
+
+      if (delBtn) delBtn.addEventListener('click', function () { typed = typed.slice(0, -1); renderCurrent(); });
+      if (shuffleBtn) shuffleBtn.addEventListener('click', shuffleOuter);
+      if (enterBtn) enterBtn.addEventListener('click', submitWord);
+
+      setBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          loadPuzzle(parseInt(btn.getAttribute('data-set') || '0', 10));
+        });
+      });
+
+      document.addEventListener('keydown', function (e) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (/^[a-zA-Z]$/.test(e.key)) {
+          e.preventDefault();
+          addLetter(e.key.toUpperCase());
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          typed = typed.slice(0, -1);
+          renderCurrent();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          submitWord();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          shuffleOuter();
+        }
+      });
+
+      loadPuzzle(0);
+    })();
+  </script>
+</BaseLayout>

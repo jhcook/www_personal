@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "www-personal",
+	"main": "./dist/_worker.js/index.js",
+	"compatibility_date": "2026-12-26",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"assets": {
+		"binding": "ASSETS",
+		"directory": "./dist"
+	},
+	"ai": {
+		"binding": "AI"
+	},
+	"observability": {
+		"enabled": true
+	},
+	"kv_namespaces": [
+		{
+			"binding": "COMMENTS_KV",
+			"id": "b8f07c709ba5484ea1178cea5c53d03f"
+		}
+	]
+}

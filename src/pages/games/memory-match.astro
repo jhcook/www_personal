@@ -1,0 +1,432 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Memory Match | Justin Cook Arcade"
+  description="Flip-card memory matching game with World Flags, Periodic Table Elements, and Math Pairs across Kids, Standard, and Challenge grids."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>Memory Match</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 720px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="memDeckBar">
+            <button type="button" class="filter-btn active" data-deck="elements">Periodic Elements</button>
+            <button type="button" class="filter-btn" data-deck="math">Math Pairs</button>
+            <button type="button" class="filter-btn" data-deck="flags">World Flags</button>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="memSizeBar">
+            <button type="button" class="filter-btn active" data-size="12">4x3 Kids</button>
+            <button type="button" class="filter-btn" data-size="16">4x4 Standard</button>
+            <button type="button" class="filter-btn" data-size="24">6x4 Hard</button>
+          </div>
+        </div>
+
+        <div class="mono" style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted); flex-wrap: wrap; gap: 8px;">
+          <span id="memMoves">Moves: 0</span>
+          <span id="memPairs">Pairs: 0/6</span>
+          <span id="memTimer">00:00</span>
+        </div>
+
+        <div id="memBoard" class="mem-board" role="grid" aria-label="Memory match cards"></div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="memRestartBtn" style="min-height: 38px; padding: 6px 14px;">
+            New Deal
+          </button>
+          <span class="mono" style="font-size: 0.72rem; color: var(--text-muted);">
+            ARROWS TO MOVE · ENTER/SPACE TO FLIP
+          </span>
+        </div>
+
+        <div class="game-status" id="memStatus">
+          Match each element symbol with its name, or switch decks to Math Pairs or World Flags.
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="memory-match" gameTitle="Memory Match" maxWidth="720px" />
+    </section>
+  </main>
+
+  <style>
+    .mem-board {
+      display: grid;
+      gap: 10px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .mem-card {
+      aspect-ratio: 4 / 3;
+      perspective: 700px;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .mem-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      border-radius: 10px;
+    }
+
+    .mem-card.flipped .mem-card-inner,
+    .mem-card.matched .mem-card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .mem-card.focused .mem-face.front {
+      border-color: var(--accent-warm);
+      box-shadow: 0 0 0 2px var(--accent-warm-border);
+    }
+
+    .mem-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .mem-face.front {
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+    }
+
+    .mem-face.front::after {
+      content: "";
+      width: 24px;
+      height: 18px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, var(--ua-blue) 0 50%, var(--ua-yellow) 50% 100%);
+      opacity: 0.45;
+    }
+
+    .mem-face.back {
+      transform: rotateY(180deg);
+      background: var(--bg-surface);
+      border-color: var(--accent-border);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      gap: 4px;
+    }
+
+    .mem-card.matched .mem-face.back {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .mem-big {
+      font-size: clamp(1rem, 3vw, 1.35rem);
+      line-height: 1.15;
+    }
+
+    .mem-sub {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .mem-flag {
+      width: 68%;
+      max-width: 72px;
+      aspect-ratio: 3 / 2;
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+    }
+
+    .mem-flag svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      function hStripes(colors) {
+        const h = 60 / colors.length;
+        return colors.map(function (c, i) {
+          return '<rect x="0" y="' + (i * h) + '" width="90" height="' + (h + 0.3) + '" fill="' + c + '"/>';
+        }).join('');
+      }
+      function vStripes(colors) {
+        const w = 90 / colors.length;
+        return colors.map(function (c, i) {
+          return '<rect x="' + (i * w) + '" y="0" width="' + (w + 0.3) + '" height="60" fill="' + c + '"/>';
+        }).join('');
+      }
+      function nordic(bg, cross) {
+        return '<rect width="90" height="60" fill="' + bg + '"/><rect x="26" y="0" width="12" height="60" fill="' + cross + '"/><rect x="0" y="24" width="90" height="12" fill="' + cross + '"/>';
+      }
+
+      const DECKS = {
+        elements: [
+          { id: 'H', a: { big: 'H', sub: 'Atomic #1' }, b: { big: 'Hydrogen', sub: 'Element' } },
+          { id: 'He', a: { big: 'He', sub: 'Atomic #2' }, b: { big: 'Helium', sub: 'Element' } },
+          { id: 'C', a: { big: 'C', sub: 'Atomic #6' }, b: { big: 'Carbon', sub: 'Element' } },
+          { id: 'O', a: { big: 'O', sub: 'Atomic #8' }, b: { big: 'Oxygen', sub: 'Element' } },
+          { id: 'Na', a: { big: 'Na', sub: 'Atomic #11' }, b: { big: 'Sodium', sub: 'Element' } },
+          { id: 'Fe', a: { big: 'Fe', sub: 'Atomic #26' }, b: { big: 'Iron', sub: 'Element' } },
+          { id: 'Cu', a: { big: 'Cu', sub: 'Atomic #29' }, b: { big: 'Copper', sub: 'Element' } },
+          { id: 'Ag', a: { big: 'Ag', sub: 'Atomic #47' }, b: { big: 'Silver', sub: 'Element' } },
+          { id: 'Au', a: { big: 'Au', sub: 'Atomic #79' }, b: { big: 'Gold', sub: 'Element' } },
+          { id: 'Hg', a: { big: 'Hg', sub: 'Atomic #80' }, b: { big: 'Mercury', sub: 'Element' } },
+          { id: 'Pb', a: { big: 'Pb', sub: 'Atomic #82' }, b: { big: 'Lead', sub: 'Element' } },
+          { id: 'K', a: { big: 'K', sub: 'Atomic #19' }, b: { big: 'Potassium', sub: 'Element' } },
+        ],
+        math: [
+          { id: 'm1', a: { big: '6 × 7', sub: 'Equation' }, b: { big: '42', sub: 'Answer' } },
+          { id: 'm2', a: { big: '8 × 9', sub: 'Equation' }, b: { big: '72', sub: 'Answer' } },
+          { id: 'm3', a: { big: '9 × 9', sub: 'Equation' }, b: { big: '81', sub: 'Answer' } },
+          { id: 'm4', a: { big: '12 × 5', sub: 'Equation' }, b: { big: '60', sub: 'Answer' } },
+          { id: 'm5', a: { big: '48 ÷ 6', sub: 'Equation' }, b: { big: '8', sub: 'Answer' } },
+          { id: 'm6', a: { big: '7 × 8', sub: 'Equation' }, b: { big: '56', sub: 'Answer' } },
+          { id: 'm7', a: { big: '11 × 11', sub: 'Equation' }, b: { big: '121', sub: 'Answer' } },
+          { id: 'm8', a: { big: '64 ÷ 4', sub: 'Equation' }, b: { big: '16', sub: 'Answer' } },
+          { id: 'm9', a: { big: '15 + 19', sub: 'Equation' }, b: { big: '34', sub: 'Answer' } },
+          { id: 'm10', a: { big: '100 - 37', sub: 'Equation' }, b: { big: '63', sub: 'Answer' } },
+          { id: 'm11', a: { big: '9 × 12', sub: 'Equation' }, b: { big: '108', sub: 'Answer' } },
+          { id: 'm12', a: { big: '144 ÷ 12', sub: 'Equation' }, b: { big: '12', sub: 'Answer' } },
+        ],
+        flags: [
+          { id: 'ua', a: { svg: hStripes(['#0057B7', '#FFD700']) }, b: { big: 'Ukraine', sub: 'Kyiv' } },
+          { id: 'jp', a: { svg: '<rect width="90" height="60" fill="#FFFFFF"/><circle cx="45" cy="30" r="16" fill="#BC002D"/>' }, b: { big: 'Japan', sub: 'Tokyo' } },
+          { id: 'fr', a: { svg: vStripes(['#002395', '#FFFFFF', '#ED2939']) }, b: { big: 'France', sub: 'Paris' } },
+          { id: 'de', a: { svg: hStripes(['#111111', '#DD0000', '#FFCE00']) }, b: { big: 'Germany', sub: 'Berlin' } },
+          { id: 'se', a: { svg: nordic('#006AA7', '#FECC00') }, b: { big: 'Sweden', sub: 'Stockholm' } },
+          { id: 'it', a: { svg: vStripes(['#009246', '#FFFFFF', '#CE2B37']) }, b: { big: 'Italy', sub: 'Rome' } },
+          { id: 'ch', a: { svg: '<rect width="90" height="60" fill="#D52B1E"/><rect x="39" y="13" width="12" height="34" fill="#FFFFFF"/><rect x="28" y="24" width="34" height="12" fill="#FFFFFF"/>' }, b: { big: 'Switzerland', sub: 'Bern' } },
+          { id: 'pl', a: { svg: hStripes(['#FFFFFF', '#DC143C']) }, b: { big: 'Poland', sub: 'Warsaw' } },
+          { id: 'fi', a: { svg: nordic('#FFFFFF', '#003580') }, b: { big: 'Finland', sub: 'Helsinki' } },
+          { id: 'ie', a: { svg: vStripes(['#169B62', '#FFFFFF', '#FF883E']) }, b: { big: 'Ireland', sub: 'Dublin' } },
+          { id: 'ee', a: { svg: hStripes(['#0072CE', '#111111', '#FFFFFF']) }, b: { big: 'Estonia', sub: 'Tallinn' } },
+          { id: 'vn', a: { svg: '<rect width="90" height="60" fill="#DA251D"/><polygon points="45,15 49,27 62,27 51,35 55,47 45,40 35,47 39,35 28,27 41,27" fill="#FFFF00"/>' }, b: { big: 'Vietnam', sub: 'Hanoi' } },
+        ],
+      };
+
+      const boardEl = document.getElementById('memBoard');
+      const movesEl = document.getElementById('memMoves');
+      const pairsEl = document.getElementById('memPairs');
+      const timerEl = document.getElementById('memTimer');
+      const statusEl = document.getElementById('memStatus');
+      const restartBtn = document.getElementById('memRestartBtn');
+      const deckBtns = document.querySelectorAll('#memDeckBar [data-deck]');
+      const sizeBtns = document.querySelectorAll('#memSizeBar [data-size]');
+
+      let deckKey = 'elements';
+      let cardCount = 12;
+      let cards = [];
+      let flippedIdx = [];
+      let matchedIds = new Set();
+      let moves = 0;
+      let locked = false;
+      let focusIdx = 0;
+      let seconds = 0;
+      let timerHandle = null;
+
+      function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = a[i];
+          a[i] = a[j];
+          a[j] = t;
+        }
+        return a;
+      }
+
+      function colsForSize() {
+        if (cardCount === 24) return window.innerWidth < 560 ? 4 : 6;
+        return 4;
+      }
+
+      function formatTime(sec) {
+        return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+      }
+
+      function startGame() {
+        clearInterval(timerHandle);
+        seconds = 0;
+        moves = 0;
+        locked = false;
+        flippedIdx = [];
+        matchedIds = new Set();
+        focusIdx = 0;
+
+        const pairTotal = cardCount / 2;
+        const picked = shuffle(DECKS[deckKey]).slice(0, pairTotal);
+        const flat = [];
+        picked.forEach(function (item) {
+          flat.push({ pairId: item.id, face: item.a });
+          flat.push({ pairId: item.id, face: item.b });
+        });
+        cards = shuffle(flat);
+
+        if (movesEl) movesEl.textContent = 'Moves: 0';
+        if (pairsEl) pairsEl.textContent = 'Pairs: 0/' + pairTotal;
+        if (timerEl) timerEl.textContent = '00:00';
+        if (statusEl) statusEl.textContent = 'Flip two cards to find a matching pair.';
+
+        timerHandle = setInterval(function () {
+          if (matchedIds.size < pairTotal) {
+            seconds++;
+            if (timerEl) timerEl.textContent = formatTime(seconds);
+          }
+        }, 1000);
+
+        renderBoard();
+      }
+
+      function renderBoard() {
+        if (!boardEl) return;
+        const cols = colsForSize();
+        boardEl.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+        boardEl.innerHTML = '';
+
+        cards.forEach(function (card, idx) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mem-card';
+          if (flippedIdx.includes(idx)) btn.classList.add('flipped');
+          if (matchedIds.has(card.pairId)) btn.classList.add('matched');
+          if (idx === focusIdx) btn.classList.add('focused');
+
+          let backHtml = '';
+          if (card.face.svg) {
+            backHtml = '<div class="mem-flag"><svg viewBox="0 0 90 60" xmlns="http://www.w3.org/2000/svg">' + card.face.svg + '</svg></div>';
+          } else {
+            backHtml = '<span class="mem-big">' + card.face.big + '</span><span class="mem-sub">' + card.face.sub + '</span>';
+          }
+
+          btn.innerHTML =
+            '<div class="mem-card-inner"><div class="mem-face front"></div><div class="mem-face back">' +
+            backHtml +
+            '</div></div>';
+
+          btn.addEventListener('click', function () {
+            focusIdx = idx;
+            flipCard(idx);
+          });
+          boardEl.appendChild(btn);
+        });
+      }
+
+      function flipCard(idx) {
+        if (locked) return;
+        const card = cards[idx];
+        if (!card || matchedIds.has(card.pairId) || flippedIdx.includes(idx)) return;
+
+        flippedIdx.push(idx);
+        renderBoard();
+
+        if (flippedIdx.length === 2) {
+          moves++;
+          if (movesEl) movesEl.textContent = 'Moves: ' + moves;
+          const first = cards[flippedIdx[0]];
+          const second = cards[flippedIdx[1]];
+          if (first.pairId === second.pairId) {
+            matchedIds.add(first.pairId);
+            flippedIdx = [];
+            const pairTotal = cardCount / 2;
+            if (pairsEl) pairsEl.textContent = 'Pairs: ' + matchedIds.size + '/' + pairTotal;
+            if (matchedIds.size === pairTotal) {
+              clearInterval(timerHandle);
+              if (statusEl) {
+                statusEl.textContent = 'All ' + pairTotal + ' pairs matched in ' + moves + ' moves (' + formatTime(seconds) + ').';
+              }
+            } else if (statusEl) {
+              statusEl.textContent = 'Match found.';
+            }
+            renderBoard();
+          } else {
+            locked = true;
+            if (statusEl) statusEl.textContent = 'Not a match. Try again.';
+            setTimeout(function () {
+              flippedIdx = [];
+              locked = false;
+              renderBoard();
+            }, 720);
+          }
+        }
+      }
+
+      deckBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          deckBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          deckKey = btn.getAttribute('data-deck') || 'elements';
+          startGame();
+        });
+      });
+
+      sizeBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          sizeBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          cardCount = parseInt(btn.getAttribute('data-size') || '12', 10);
+          startGame();
+        });
+      });
+
+      if (restartBtn) restartBtn.addEventListener('click', startGame);
+
+      document.addEventListener('keydown', function (e) {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const cols = colsForSize();
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          focusIdx = (focusIdx + 1) % cards.length;
+          renderBoard();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          focusIdx = (focusIdx + cards.length - 1) % cards.length;
+          renderBoard();
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          focusIdx = (focusIdx + cols) % cards.length;
+          renderBoard();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          focusIdx = (focusIdx - cols + cards.length) % cards.length;
+          renderBoard();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          flipCard(focusIdx);
+        }
+      });
+
+      window.addEventListener('resize', renderBoard);
+      startGame();
+    })();
+  </script>
+</BaseLayout>

@@ -1,0 +1,399 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+
+export const prerender = true;
+---
+
+<BaseLayout
+  title="Typing Speed Test | Justin Cook Arcade"
+  description="Practice touch typing speed and accuracy with Kids Words, Everyday English, and Code & Systems modes over 30s or 60s."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>Typing Speed Test</h1>
+        </div>
+        <a href="/games" class="section-more-link">&lt;- All Games</a>
+      </div>
+
+      <article class="game-panel" style="max-width: 720px; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;" id="typeBankBar">
+            <button type="button" class="filter-btn active" data-bank="english">Everyday English</button>
+            <button type="button" class="filter-btn" data-bank="kids">Kids Words</button>
+            <button type="button" class="filter-btn" data-bank="tech">Code &amp; Systems</button>
+          </div>
+          <div style="display: flex; gap: 6px;" id="typeDurBar">
+            <button type="button" class="filter-btn active" data-dur="30">30s</button>
+            <button type="button" class="filter-btn" data-dur="60">60s</button>
+          </div>
+        </div>
+
+        <div class="type-stats">
+          <div class="type-stat">
+            <span class="field-label">WPM</span>
+            <strong id="typeWpm">0</strong>
+          </div>
+          <div class="type-stat">
+            <span class="field-label">Accuracy</span>
+            <strong id="typeAcc">100%</strong>
+          </div>
+          <div class="type-stat">
+            <span class="field-label">Time</span>
+            <strong id="typeTime">30s</strong>
+          </div>
+          <div class="type-stat">
+            <span class="field-label">Best WPM</span>
+            <strong id="typeBest">0</strong>
+          </div>
+        </div>
+
+        <div id="typeBox" class="type-box" tabindex="0" role="textbox" aria-label="Typing area">
+          <div id="typePrompt" class="type-prompt"></div>
+        </div>
+
+        <!-- Mobile-friendly hidden input to bring up touch keyboard -->
+        <input
+          type="text"
+          id="typeHiddenInput"
+          class="type-mobile-input"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-label="Tap here to type on mobile"
+          placeholder="Tap here to type on mobile..."
+        />
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" id="typeRestartBtn" style="min-height: 38px; padding: 6px 14px;">
+            New Text (Esc)
+          </button>
+          <span class="mono" style="font-size: 0.72rem; color: var(--text-muted);">
+            START TYPING IMMEDIATELY · ESC TO RESTART
+          </span>
+        </div>
+
+        <div class="game-status" id="typeStatus">
+          Click the text box (or just start typing) to begin the countdown.
+        </div>
+      </article>
+
+      <GameFeedback gameSlug="typing-test" gameTitle="Typing Speed Test" maxWidth="720px" />
+    </section>
+  </main>
+
+  <style>
+    .type-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .type-stat {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .type-stat strong {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      color: var(--text-primary);
+    }
+
+    .type-box {
+      background: var(--bg-elevated);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      min-height: 150px;
+      outline: none;
+      cursor: text;
+      transition: border-color 140ms ease;
+    }
+
+    .type-box:focus {
+      border-color: var(--accent);
+    }
+
+    .type-prompt {
+      font-family: var(--font-mono);
+      font-size: clamp(1rem, 2.5vw, 1.22rem);
+      line-height: 1.8;
+      color: var(--text-muted);
+      word-break: break-word;
+      user-select: none;
+    }
+
+    .type-ch.ok {
+      color: var(--text-primary);
+    }
+
+    .type-ch.err {
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.18);
+      border-radius: 3px;
+    }
+
+    .type-ch.cur {
+      background: var(--ua-yellow);
+      color: #0d1117;
+      border-radius: 2px;
+    }
+
+    .type-mobile-input {
+      display: none;
+      width: 100%;
+      font-size: 16px;
+      padding: 10px 12px;
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 720px) {
+      .type-mobile-input {
+        display: block;
+      }
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const BANKS = {
+        kids: [
+          'apple','ball','cat','dog','fish','sun','moon','star','tree','book','jump','play','blue','gold','frog','bird',
+          'cake','rain','wind','snow','boat','ship','kite','lamp','desk','home','park','road','hill','lake','duck','bear',
+          'lion','wolf','deer','milk','pear','plum','corn','rice','hand','foot','head','nose','smile','laugh','happy','brave',
+          'kind','fast','slow','tall','warm','cool','soft','loud','sing','swim','read','draw','math','word','team','game'
+        ],
+        english: [
+          'system','simple','build','focus','clear','craft','light','water','stone','ocean','coast','river','mountain','bridge',
+          'travel','coffee','morning','evening','thought','reason','method','answer','change','future','modern','design','pattern',
+          'signal','window','garden','forest','planet','orbit','energy','motion','balance','record','listen','create','launch',
+          'steady','strong','honest','direct','common','moment','detail','filter','random','result','search','memory','letter',
+          'puzzle','wonder','sprint','finish','target','public','global','shield','harbor','beacon','timber','copper','silver'
+        ],
+        tech: [
+          'kernel','socket','worker','docker','deploy','branch','commit','schema','vector','prompt','cipher','packet','router',
+          'metric','uptime','canary','backup','policy','verify','static','stream','buffer','thread','daemon','script','module',
+          'parser','render','client','server','cached','health','quorum','leader','broker','ingest','filter','prefix','subnet',
+          'tunnel','secure','tokens','signed','shadow','mirror','replay','budget','limits','queues','tables','graphs','matrix',
+          'rust','python','golang','linux','gitops','k8s','sre','slo','sli','mcp','rag','llm','waf','tls','dns','api'
+        ],
+      };
+
+      const promptEl = document.getElementById('typePrompt');
+      const boxEl = document.getElementById('typeBox');
+      const mobileInput = document.getElementById('typeHiddenInput');
+      const wpmEl = document.getElementById('typeWpm');
+      const accEl = document.getElementById('typeAcc');
+      const timeEl = document.getElementById('typeTime');
+      const bestEl = document.getElementById('typeBest');
+      const statusEl = document.getElementById('typeStatus');
+      const restartBtn = document.getElementById('typeRestartBtn');
+      const bankBtns = document.querySelectorAll('#typeBankBar [data-bank]');
+      const durBtns = document.querySelectorAll('#typeDurBar [data-dur]');
+
+      let bankKey = 'english';
+      let duration = 30;
+      let targetText = '';
+      let typed = '';
+      let timeLeft = 30;
+      let started = false;
+      let finished = false;
+      let timerHandle = null;
+      let totalKeys = 0;
+      let correctKeys = 0;
+
+      function bestKey() {
+        return 'jhcook-type-best-' + bankKey + '-' + duration;
+      }
+
+      function loadBest() {
+        try {
+          const v = parseInt(localStorage.getItem(bestKey()) || '0', 10);
+          if (bestEl) bestEl.textContent = String(isNaN(v) ? 0 : v);
+        } catch {}
+      }
+
+      function saveBest(wpm) {
+        try {
+          const prev = parseInt(localStorage.getItem(bestKey()) || '0', 10);
+          if (wpm > prev) {
+            localStorage.setItem(bestKey(), String(wpm));
+            if (bestEl) bestEl.textContent = String(wpm);
+          }
+        } catch {}
+      }
+
+      function buildText() {
+        const list = BANKS[bankKey];
+        const words = [];
+        for (let i = 0; i < 42; i++) {
+          words.push(list[Math.floor(Math.random() * list.length)]);
+        }
+        return words.join(' ');
+      }
+
+      function renderPrompt() {
+        if (!promptEl) return;
+        let html = '';
+        for (let i = 0; i < targetText.length; i++) {
+          const ch = targetText[i];
+          const safe = ch === ' ' ? ' ' : ch;
+          if (i < typed.length) {
+            const ok = typed[i] === ch;
+            html += '<span class="type-ch ' + (ok ? 'ok' : 'err') + '">' + safe + '</span>';
+          } else if (i === typed.length && !finished) {
+            html += '<span class="type-ch cur">' + safe + '</span>';
+          } else {
+            html += '<span class="type-ch">' + safe + '</span>';
+          }
+        }
+        promptEl.innerHTML = html;
+      }
+
+      function updateStats() {
+        const elapsed = Math.max(1, duration - timeLeft);
+        const wpm = started ? Math.round((correctKeys / 5) / (elapsed / 60)) : 0;
+        const acc = totalKeys === 0 ? 100 : Math.round((correctKeys / totalKeys) * 100);
+        if (wpmEl) wpmEl.textContent = String(wpm);
+        if (accEl) accEl.textContent = acc + '%';
+        if (timeEl) timeEl.textContent = timeLeft + 's';
+        return { wpm: wpm, acc: acc };
+      }
+
+      function resetTest() {
+        clearInterval(timerHandle);
+        targetText = buildText();
+        typed = '';
+        timeLeft = duration;
+        started = false;
+        finished = false;
+        totalKeys = 0;
+        correctKeys = 0;
+        if (mobileInput) mobileInput.value = '';
+        loadBest();
+        updateStats();
+        renderPrompt();
+        if (statusEl) statusEl.textContent = 'Start typing to begin the ' + duration + 's test.';
+      }
+
+      function startTimer() {
+        if (started) return;
+        started = true;
+        timerHandle = setInterval(function () {
+          timeLeft--;
+          const stats = updateStats();
+          if (timeLeft <= 0) {
+            clearInterval(timerHandle);
+            finished = true;
+            saveBest(stats.wpm);
+            renderPrompt();
+            if (statusEl) {
+              statusEl.textContent =
+                'Finished: ' + stats.wpm + ' WPM at ' + stats.acc + '% accuracy. Press Esc or New Text to retry.';
+            }
+          }
+        }, 1000);
+      }
+
+      function handleChar(ch) {
+        if (finished) return;
+        startTimer();
+        const expected = targetText[typed.length];
+        totalKeys++;
+        if (ch === expected) correctKeys++;
+        typed += ch;
+        if (typed.length >= targetText.length - 20) {
+          targetText += ' ' + buildText();
+        }
+        updateStats();
+        renderPrompt();
+      }
+
+      function handleBackspace() {
+        if (finished || typed.length === 0) return;
+        typed = typed.slice(0, -1);
+        renderPrompt();
+      }
+
+      if (boxEl) {
+        boxEl.addEventListener('click', function () {
+          if (window.innerWidth <= 720 && mobileInput) mobileInput.focus();
+          else boxEl.focus();
+        });
+      }
+
+      if (mobileInput) {
+        mobileInput.addEventListener('input', function () {
+          const val = mobileInput.value;
+          if (!val) return;
+          const ch = val[val.length - 1];
+          handleChar(ch);
+          mobileInput.value = '';
+        });
+        mobileInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            handleBackspace();
+          }
+        });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        const drawer = document.getElementById('chatDrawer');
+        if (drawer && drawer.classList.contains('open')) return;
+        const target = e.target;
+        if (target && target !== boxEl && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          resetTest();
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleBackspace();
+        } else if (e.key.length === 1) {
+          e.preventDefault();
+          handleChar(e.key);
+        }
+      });
+
+      bankBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          bankBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          bankKey = btn.getAttribute('data-bank') || 'english';
+          resetTest();
+        });
+      });
+
+      durBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          durBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          duration = parseInt(btn.getAttribute('data-dur') || '30', 10);
+          resetTest();
+        });
+      });
+
+      if (restartBtn) restartBtn.addEventListener('click', resetTest);
+
+      resetTest();
+    })();
+  </script>
+</BaseLayout>

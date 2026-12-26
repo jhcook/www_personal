@@ -1,0 +1,189 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { HANGMAN_DICTIONARY } from '../../data/hangman-dictionary';
+import { WORDLE_DICTIONARY } from '../../data/wordle-dictionary';
+
+export const prerender = true;
+
+const TOTAL_HANGMAN_WORDS =
+  HANGMAN_DICTIONARY.easy.length +
+  HANGMAN_DICTIONARY.medium.length +
+  HANGMAN_DICTIONARY.hard.length +
+  HANGMAN_DICTIONARY.expert.length;
+const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
+---
+
+<BaseLayout
+  title="Arcade | Justin Cook"
+  description="Playable educational and puzzle games for kids and adults: Wordle, Wordle Solver, Hangman, Sudoku, Math Sprint, World Flags & Capitals, Word Hive, Memory Match, Typing Test, and 2048."
+  activeNav="games"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">ARCADE //</span>
+          <h1>Games &amp; Brain Teasers</h1>
+        </div>
+        <span class="section-sub">KEYBOARD + MOBILE READY · ZERO ADS</span>
+      </div>
+
+      <p style="color: var(--text-secondary); max-width: 820px; margin-bottom: 28px;">
+        Ten quick games for kids, learners, or anyone with five minutes to spare. Every game runs on its own page with
+        full physical keyboard support and touch-friendly mobile controls.
+      </p>
+
+      <div class="feature-banners">
+        <a href="/games/wordle" class="feature-banner-card">
+          <img src="/images/arcade-lab.jpg" alt="Wordle tiles" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">WORD PUZZLE · DAILY &amp; RANDOM</span>
+            <h3>Wordle</h3>
+            <p>
+              5-letter word puzzles backed by a {TOTAL_WORDLE_WORDS.toLocaleString()}-word dictionary, on-screen QWERTY
+              keyboard, and an optional <code>Hint (?)</code> button.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play Wordle -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/wordle-solver" class="feature-banner-card">
+          <img src="/images/ai-systems.jpg" alt="Wordle Solver geometry" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">SOLVER TOOL · WSOLVER.PY</span>
+            <h3>Wordle Solver</h3>
+            <p>
+              Frequency-tiered constraint solver ported from my Python CLI, combining regex lookahead filtering with
+              7-tier letter weights and simulator rankings.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Open Solver -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/hangman" class="feature-banner-card">
+          <img src="/images/hero-coast.jpg" alt="Hangman" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">VOCABULARY · 4 LEVELS</span>
+            <h3>Hangman</h3>
+            <p>
+              Easy, Medium, Hard, and Expert rounds across a {TOTAL_HANGMAN_WORDS}-word tiered dictionary with
+              progressive SVG gallows, hints, and streak tracking.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play Hangman -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/sudoku" class="feature-banner-card">
+          <img src="/images/game-sudoku.jpg" alt="Tactile ceramic Sudoku number grid" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">LOGIC · 4X4 KIDS TO 9X9 HARD</span>
+            <h3>Sudoku</h3>
+            <p>
+              4x4 Kids and 6x6 Junior grids up to 9x9 Easy, Medium, and Hard with pencil notes, instant conflict
+              highlighting, hints, and arrow-key navigation.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play Sudoku -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/math-sprint" class="feature-banner-card">
+          <img src="/images/game-math.jpg" alt="Glass arithmetic polyhedrons and brass stopwatch" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">ARITHMETIC · 60S BLITZ OR UNTIMED</span>
+            <h3>Math Sprint</h3>
+            <p>
+              Mental math trainer from Kids addition and subtraction to Junior multiplication/division, Mixed drills,
+              and Challenge order-of-operations.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Start Sprint -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/world-quiz" class="feature-banner-card">
+          <img src="/images/game-world.jpg" alt="Matte slate globe with gold meridians and brass compass" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">GEOGRAPHY · 38 COUNTRIES</span>
+            <h3>World Flags &amp; Capitals</h3>
+            <p>
+              Crisp vector flags and world capitals across Europe, Asia-Pacific, the Americas, and Africa with keys 1-4
+              for rapid-fire play.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play World Quiz -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/word-hive" class="feature-banner-card">
+          <img src="/images/game-hive.jpg" alt="Interlocking slate and gold hexagonal honeycomb tiles" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">SPELLING · 7-LETTER HONEYCOMB</span>
+            <h3>Word Hive</h3>
+            <p>
+              Build 4+ letter words from seven interlocking hexes using the gold center letter, hunt for the pangram,
+              and climb from Beginner to Genius.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play Word Hive -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/memory-match" class="feature-banner-card">
+          <img src="/images/game-memory.jpg" alt="Matte black memory cards with gold constellation pairs" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">RECALL · ELEMENTS, MATH &amp; FLAGS</span>
+            <h3>Memory Match</h3>
+            <p>
+              Flip-card pairs matching Periodic Table symbols to elements, equations to answers, or flags to countries
+              across 4x3 Kids, 4x4, and 6x4 grids.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play Memory Match -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/typing-test" class="feature-banner-card">
+          <img src="/images/game-typing.jpg" alt="Custom dark mechanical keyboard with blue and gold keycaps" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">TYPING · 30S &amp; 60S WPM</span>
+            <h3>Typing Speed Test</h3>
+            <p>
+              Real-time WPM and accuracy trainer with Kids Words, Everyday English, and Code &amp; Systems word banks
+              plus personal best tracking.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Start Typing Test -&gt;</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="/games/2048" class="feature-banner-card">
+          <img src="/images/game-2048.jpg" alt="Glass and ceramic powers-of-two tiles with gold 2048 tile" class="feature-banner-img" loading="lazy" />
+          <div class="feature-banner-body">
+            <span class="feature-kicker">NUMBERS · POWERS OF TWO</span>
+            <h3>2048</h3>
+            <p>
+              Slide and merge matching powers of two toward the gold 2048 tile using Arrow keys, WASD, or touch swipes,
+              with single-step Undo and best-score memory.
+            </p>
+            <div style="margin-top: auto; padding-top: 10px;">
+              <span class="pill-link">Play 2048 -&gt;</span>
+            </div>
+          </div>
+        </a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

@@ -1,0 +1,185 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GameFeedback from '../../components/GameFeedback.astro';
+import { WORDLE_DICTIONARY } from '../../data/wordle-dictionary';
+
+export const prerender = true;
+
+const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
+---
+
+<BaseLayout
+  title="Wordle Solver (wsolver.py) | Justin Cook"
+  description="Interactive Wordle Solver ported from Justin Cook's wsolver.py with 7-tier letter frequency scoring and 2,316-word simulator rankings."
+  activeNav="games"
+>
+  <main class="container">
+    <div style="max-width: 860px; margin: 0 auto; width: 100%;">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+        <a href="/games" class="pill-link">&lt;- Back to Arcade</a>
+        <a href="/games/wordle" class="pill-link">Play Wordle -&gt;</a>
+      </div>
+
+      <section class="game-panel" aria-labelledby="solver-heading">
+        <div class="project-top" style="margin-bottom: 0;">
+          <div>
+            <h1 id="solver-heading" style="font-size: 1.55rem;">Wordle Solver (<code>wsolver.py</code>)</h1>
+            <p class="mono" style="font-size: 0.75rem; color: var(--text-muted);">
+              7-TIER FREQUENCY SCORING + {TOTAL_WORDLE_WORDS.toLocaleString()}-WORD SIMULATOR CSV RANKING
+            </p>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="icon-btn" id="solverExampleBtn">Wordle 242 Example</button>
+            <button type="button" class="icon-btn" id="solverResetBtn">Reset</button>
+          </div>
+        </div>
+
+        <p style="font-size: 0.93rem; color: var(--text-secondary); line-height: 1.65;">
+          Enter a single letter for a <strong>green</strong> match (e.g. <code>u</code>), or prefix with
+          <code>!</code> for <strong>yellow</strong> letters in the word but not in that slot (e.g. <code>!uc</code>).
+          Add eliminated gray letters under <strong>Known Duds</strong>. Candidates are filtered with positive and
+          negative lookahead regexes, scored by unique-letter information gain across 7 frequency tiers, and ranked
+          using simulator <code>bad</code> counts from <code>wordlewords.csv</code> (lower is better).
+        </p>
+
+        <form id="solverForm" style="display: flex; flex-direction: column; gap: 14px;">
+          <div class="solver-slots-grid">
+            <label style="display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+              <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); text-align: center;">1ST</span>
+              <input type="text" class="chat-input mono" id="solverPos1" placeholder="!l" autocomplete="off" autocapitalize="none" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+              <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); text-align: center;">2ND</span>
+              <input type="text" class="chat-input mono" id="solverPos2" placeholder="!uc" autocomplete="off" autocapitalize="none" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+              <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); text-align: center;">3RD</span>
+              <input type="text" class="chat-input mono" id="solverPos3" placeholder="u" autocomplete="off" autocapitalize="none" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+              <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); text-align: center;">4TH</span>
+              <input type="text" class="chat-input mono" id="solverPos4" placeholder="l" autocomplete="off" autocapitalize="none" />
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+              <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); text-align: center;">5TH</span>
+              <input type="text" class="chat-input mono" id="solverPos5" placeholder="-" autocomplete="off" autocapitalize="none" />
+            </label>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
+            <label style="display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 220px;">
+              <span class="mono" style="font-size: 0.72rem; color: var(--text-muted);">KNOWN DUDS (-z)</span>
+              <input
+                type="text"
+                class="chat-input mono"
+                id="solverDud"
+                placeholder="Gray letters not in word (e.g. nhoi)"
+                autocomplete="off"
+              />
+            </label>
+            <button type="submit" class="chat-send-btn" id="solverSubmitBtn" style="min-height: 42px;">
+              Run Solver
+            </button>
+          </div>
+        </form>
+
+        <div id="solverResults" style="display: flex; flex-wrap: wrap; gap: 8px;" aria-live="polite"></div>
+        <div class="game-status" id="solverStatus">Loading top simulator openers...</div>
+      </section>
+
+      <GameFeedback gameSlug="wordle-solver" gameTitle="Wordle Solver" maxWidth="860px" />
+    </div>
+  </main>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      const solverForm = document.getElementById('solverForm');
+      const solverPos1 = document.getElementById('solverPos1');
+      const solverPos2 = document.getElementById('solverPos2');
+      const solverPos3 = document.getElementById('solverPos3');
+      const solverPos4 = document.getElementById('solverPos4');
+      const solverPos5 = document.getElementById('solverPos5');
+      const solverDud = document.getElementById('solverDud');
+      const solverResults = document.getElementById('solverResults');
+      const solverStatus = document.getElementById('solverStatus');
+      const solverExampleBtn = document.getElementById('solverExampleBtn');
+      const solverResetBtn = document.getElementById('solverResetBtn');
+
+      async function runSolver() {
+        if (!solverResults || !solverStatus) return;
+        solverStatus.textContent = 'Ranking matching words...';
+        try {
+          const res = await fetch('/api/games/wordle-solver', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              first: solverPos1 ? solverPos1.value : '',
+              second: solverPos2 ? solverPos2.value : '',
+              third: solverPos3 ? solverPos3.value : '',
+              fourth: solverPos4 ? solverPos4.value : '',
+              fifth: solverPos5 ? solverPos5.value : '',
+              dud: solverDud ? solverDud.value : '',
+              limit: 20,
+            }),
+          });
+          const data = await res.json();
+          solverResults.innerHTML = '';
+
+          if (!data.suggestions || data.suggestions.length === 0) {
+            solverStatus.textContent = 'No matching words found. Regex: ' + (data.pattern || '');
+            return;
+          }
+
+          data.suggestions.forEach(function (item) {
+            const chip = document.createElement('span');
+            chip.className = 'pill-link';
+            chip.textContent = item.word.toUpperCase() + ' (bad: ' + item.bad + ')';
+            solverResults.appendChild(chip);
+          });
+
+          solverStatus.textContent =
+            'Matches: ' +
+            data.totalMatches +
+            ' of ' +
+            data.dictionarySize +
+            ' words · Regex: ' +
+            data.pattern;
+        } catch {
+          solverStatus.textContent = 'Could not reach the solver right now.';
+        }
+      }
+
+      if (solverForm) {
+        solverForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          runSolver();
+        });
+      }
+
+      if (solverExampleBtn) {
+        solverExampleBtn.addEventListener('click', function () {
+          if (solverPos1) solverPos1.value = '!l';
+          if (solverPos2) solverPos2.value = '!uc';
+          if (solverPos3) solverPos3.value = 'u';
+          if (solverPos4) solverPos4.value = 'l';
+          if (solverPos5) solverPos5.value = '';
+          if (solverDud) solverDud.value = 'nhoi';
+          runSolver();
+        });
+      }
+
+      if (solverResetBtn) {
+        solverResetBtn.addEventListener('click', function () {
+          [solverPos1, solverPos2, solverPos3, solverPos4, solverPos5, solverDud].forEach(function (el) {
+            if (el) el.value = '';
+          });
+          runSolver();
+        });
+      }
+
+      runSolver();
+    })();
+  </script>
+</BaseLayout>

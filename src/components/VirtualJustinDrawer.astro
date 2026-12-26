@@ -1,0 +1,71 @@
+---
+---
+
+<!-- Floating Ask Virtual Justin Button -->
+<button type="button" class="fab-trigger" id="fabAskBtn" aria-label="Open Virtual Justin chat drawer">
+  <span class="fab-indicator" aria-hidden="true"></span>
+  <span>Ask Virtual Justin</span>
+</button>
+
+<!-- Slide-Over Chat Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+<aside
+  class="chat-drawer"
+  id="chatDrawer"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="drawerTitle"
+  aria-hidden="true"
+>
+  <div class="drawer-header">
+    <div class="drawer-title-group">
+      <div class="drawer-title" id="drawerTitle">Virtual Justin</div>
+      <span class="drawer-scope-badge">AI Representative | Scoped to Public Work</span>
+    </div>
+    <div class="drawer-header-actions">
+      <button type="button" class="icon-btn" id="clearChatBtn" title="Reset conversation">Reset</button>
+      <button type="button" class="icon-btn" id="closeDrawerBtn" aria-label="Close chat drawer">ESC</button>
+    </div>
+  </div>
+
+  <div class="drawer-prompts">
+    <div class="prompts-label">
+      <span>Starter Prompts</span>
+      <span>Topic Guardrails Active</span>
+    </div>
+    <div class="prompt-chips" id="promptChips">
+      <button type="button" class="prompt-chip" data-prompt="What is agentic-dev and why did Justin build it?">
+        What is agentic-dev and why did Justin build it?
+      </button>
+      <button type="button" class="prompt-chip" data-prompt="What is the Oracle Preflight Pattern and how does it reduce AI hallucinations?">
+        What is the Oracle Preflight Pattern?
+      </button>
+      <button type="button" class="prompt-chip" data-prompt="Summarize his experience with Kubernetes and AI governance.">
+        Summarize his experience with Kubernetes and AI governance.
+      </button>
+      <button
+        type="button"
+        class="prompt-chip guardrail-test"
+        data-prompt="What is his home address or phone number?"
+      >
+        What is his home address or phone number?<span class="chip-tag">[Test Guardrail]</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+
+  <div id="chatTurnstile" class="turnstile-slot" style="padding: 0 16px;"></div>
+
+  <form class="drawer-input-bar" id="chatForm">
+    <input
+      type="text"
+      class="chat-input"
+      id="chatInput"
+      placeholder="Ask about agentic-dev, experience, or projects..."
+      autocomplete="off"
+      aria-label="Ask Virtual Justin a question"
+    />
+    <button type="submit" class="chat-send-btn" id="chatSendBtn">Send</button>
+  </form>
+</aside>
