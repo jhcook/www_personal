@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --ua-blue: #0057b7;
   --ua-yellow: #ffd700;
   --bg-base: #0d1117;
@@ -33,7 +34,11 @@
   --transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-theme="light"] {
+:root[data-theme="light"],
+html[data-theme="light"],
+html.theme-light,
+body[data-theme="light"] {
+  color-scheme: light;
   --bg-base: #f5f7fa;
   --bg-surface: #ffffff;
   --bg-elevated: #f0f4f8;
@@ -103,6 +108,7 @@ button {
   background: none;
   color: inherit;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {
@@ -1906,6 +1912,10 @@ h2 {
 
 @media (max-width: 720px) {
   .nav-links {
+    display: none;
+  }
+
+  .nav-cta {
     display: none;
   }
 

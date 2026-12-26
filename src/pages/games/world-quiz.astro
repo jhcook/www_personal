@@ -63,7 +63,7 @@ export const prerender = true;
     </section>
   </main>
 
-  <style>
+  <style is:global>
     .quiz-stage {
       background: var(--bg-elevated);
       border: 1px solid var(--border);
@@ -101,28 +101,35 @@ export const prerender = true;
     .quiz-choices {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 12px;
     }
 
     .quiz-choice-btn {
-      min-height: 52px;
-      padding: 12px 14px;
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 16px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border-strong);
       background: var(--bg-elevated);
       color: var(--text-primary);
-      font-size: 0.94rem;
+      font-size: 0.95rem;
       font-weight: 600;
       text-align: left;
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: flex-start;
+      gap: 12px;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
       transition: border-color 140ms ease, background 140ms ease;
     }
 
-    .quiz-choice-btn:hover:not(:disabled) {
-      border-color: var(--accent);
-      background: var(--bg-hover);
+    @media (hover: hover) {
+      .quiz-choice-btn:hover:not(:disabled) {
+        border-color: var(--accent);
+        background: var(--bg-hover);
+      }
     }
 
     .quiz-choice-btn.correct {
@@ -139,15 +146,17 @@ export const prerender = true;
 
     .quiz-key-badge {
       font-family: var(--font-mono);
-      font-size: 0.72rem;
-      width: 24px;
-      height: 24px;
-      border-radius: 5px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
       border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: var(--text-muted);
+      color: var(--text-secondary);
       flex-shrink: 0;
     }
 

@@ -157,10 +157,14 @@ export const prerender = true;
       max-width: 360px;
       width: 100%;
       margin: 0 auto;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
 
     .math-key {
-      min-height: 50px;
+      min-height: 52px;
       border-radius: 9px;
       border: 1px solid var(--border-strong);
       background: var(--bg-elevated);
@@ -168,20 +172,33 @@ export const prerender = true;
       font-family: var(--font-mono);
       font-size: 1.15rem;
       font-weight: 700;
-      transition: border-color 120ms ease, transform 80ms ease;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: border-color 120ms ease, transform 80ms ease, opacity 120ms ease;
     }
 
-    .math-key:active {
-      transform: scale(0.96);
-    }
-
-    .math-key:hover {
+    .math-key:active,
+    .math-key.pressed {
+      transform: scale(0.95);
       border-color: var(--accent);
+    }
+
+    @media (hover: hover) {
+      .math-key:hover {
+        border-color: var(--accent);
+      }
     }
 
     .math-key.muted {
       font-size: 0.88rem;
       color: var(--text-secondary);
+    }
+
+    .math-key.is-finished {
+      opacity: 0.42;
     }
 
     .math-key.submit {
@@ -192,8 +209,24 @@ export const prerender = true;
       font-size: 0.9rem;
     }
 
-    [data-theme="light"] .math-key.submit {
+    :global([data-theme="light"]) .math-key.submit {
       color: #ffffff;
+    }
+
+    @media (max-width: 520px) {
+      .math-stage {
+        padding: 16px 12px;
+        gap: 10px;
+      }
+
+      .math-input-box {
+        min-height: 42px;
+        font-size: 1.25rem;
+      }
+
+      .math-key {
+        min-height: 48px;
+      }
     }
   </style>
 
@@ -213,6 +246,7 @@ export const prerender = true;
       const levelBtns = document.querySelectorAll('#mathLevelBar [data-level]');
       const modeBtns = document.querySelectorAll('#mathModeBar [data-mode]');
       const keys = document.querySelectorAll('.math-key');
+      const submitKey = document.querySelector('.math-key.submit');
 
       let level = 'kids';
       let mode = 'blitz';
@@ -222,9 +256,11 @@ export const prerender = true;
       let streak = 0;
       let attempts = 0;
       let timeLeft = 60;
+      let endTime = 0;
       let started = false;
       let finished = false;
       let timerHandle = null;
+      let lastTouchTs = 0;
 
       function rand(min, max) {
         return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -342,32 +378,51 @@ export const prerender = true;
         if (timerEl) timerEl.textContent = mode === 'blitz' ? timeLeft + 's' : 'INF';
       }
 
+      function setFinishedVisual(isDone) {
+        keys.forEach(function (btn) {
+          if (btn !== submitKey) {
+            btn.classList.toggle('is-finished', isDone);
+          }
+        });
+        if (submitKey) {
+          submitKey.textContent = isDone ? 'PLAY AGAIN (ENTER)' : 'SUBMIT (ENTER)';
+        }
+      }
+
       function ensureTimerStarted() {
         if (started || mode !== 'blitz') return;
         started = true;
+        endTime = Date.now() + 60000;
         timerHandle = setInterval(function () {
-          timeLeft--;
+          timeLeft = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
           updateStats();
           if (timeLeft <= 0) {
             clearInterval(timerHandle);
+            timerHandle = null;
             finished = true;
             saveBest(score);
+            setFinishedVisual(true);
+            if (exprEl) exprEl.textContent = "Time's Up!";
+            if (inputEl) inputEl.textContent = score + ' / ' + attempts;
             if (statusEl) {
               statusEl.textContent =
-                'Time is up. Final score: ' + score + ' correct out of ' + attempts + ' attempts. Press Restart Round to go again.';
+                'Time is up. Final score: ' + score + ' correct out of ' + attempts + ' attempts. Tap Play Again to go again.';
             }
           }
-        }, 1000);
+        }, 250);
       }
 
       function resetRound() {
         clearInterval(timerHandle);
+        timerHandle = null;
         score = 0;
         streak = 0;
         attempts = 0;
         timeLeft = 60;
+        endTime = 0;
         started = false;
         finished = false;
+        setFinishedVisual(false);
         loadBest();
         updateStats();
         nextProblem();
@@ -380,7 +435,11 @@ export const prerender = true;
       }
 
       function submitAnswer() {
-        if (finished || typed === '' || typed === '-') return;
+        if (finished) {
+          resetRound();
+          return;
+        }
+        if (typed === '' || typed === '-') return;
         ensureTimerStarted();
         const val = parseInt(typed, 10);
         attempts++;
@@ -399,7 +458,10 @@ export const prerender = true;
       }
 
       function handleKey(k) {
-        if (finished) return;
+        if (finished) {
+          if (k === 'ENTER') resetRound();
+          return;
+        }
         ensureTimerStarted();
         if (k === 'ENTER') {
           submitAnswer();
@@ -417,8 +479,23 @@ export const prerender = true;
       }
 
       keys.forEach(function (btn) {
+        function trigger(k) {
+          btn.classList.add('pressed');
+          setTimeout(function () { btn.classList.remove('pressed'); }, 90);
+          handleKey(k);
+        }
+
+        btn.addEventListener('pointerdown', function (e) {
+          if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+            e.preventDefault();
+            lastTouchTs = Date.now();
+            trigger(btn.getAttribute('data-k') || '');
+          }
+        });
+
         btn.addEventListener('click', function () {
-          handleKey(btn.getAttribute('data-k') || '');
+          if (Date.now() - lastTouchTs < 450) return;
+          trigger(btn.getAttribute('data-k') || '');
         });
       });
 

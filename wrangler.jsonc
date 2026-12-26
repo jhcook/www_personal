@@ -2,6 +2,16 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "www-personal",
 	"main": "./dist/_worker.js/index.js",
+	"routes": [
+		{
+			"pattern": "iwritecode.lol",
+			"custom_domain": true
+		},
+		{
+			"pattern": "www.iwritecode.lol",
+			"custom_domain": true
+		}
+	],
 	"compatibility_date": "2026-12-26",
 	"compatibility_flags": [
 		"nodejs_compat"

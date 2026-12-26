@@ -58,7 +58,8 @@ const EXPLICIT_STANCE_PATTERNS: readonly string[] = [
 
 const OFF_TOPIC_PATTERNS: readonly string[] = [
   'recipe',
-  'cook ',
+  'how to cook',
+  'cooking ',
   'politics',
   'political',
   'election',
@@ -73,14 +74,79 @@ const OFF_TOPIC_PATTERNS: readonly string[] = [
   'financial advice',
   'stock tip',
   'crypto tip',
-  'poem',
-  'haiku',
-  'joke',
+  'write a poem',
+  'write a haiku',
+  'tell me a joke',
   'riddle',
-  'weather',
+  'weather forecast',
 ];
 
 const IN_SCOPE_PATTERNS: readonly string[] = [
+  'specialis',
+  'specializ',
+  'expertise',
+  'strength',
+  'skill',
+  'tech stack',
+  'stack',
+  'language',
+  'framework',
+  'what do you do',
+  'what does justin do',
+  'tell me about',
+  'about yourself',
+  'who are you',
+  'introduce',
+  'bio',
+  'summary',
+  'overview',
+  'hire',
+  'hiring',
+  'available',
+  'availability',
+  'consulting',
+  'advisory',
+  'role',
+  'position',
+  'leadership',
+  'leader',
+  'architect',
+  'engineer',
+  'devops',
+  'cloud',
+  'infrastructure',
+  'ai',
+  'llm',
+  'automation',
+  'pipeline',
+  'ci/cd',
+  'cicd',
+  'deploy',
+  'migration',
+  'scale',
+  'scaling',
+  'uptime',
+  'incident',
+  'monitoring',
+  'finops',
+  'savings',
+  'team',
+  'culture',
+  'mentor',
+  'management',
+  'built',
+  'building',
+  'working on',
+  'currently',
+  'location',
+  'based',
+  'australia',
+  'nsw',
+  'good at',
+  'focus',
+  'known for',
+  'best at',
+  'justin',
   'agentic-dev',
   'agentic-rag',
   'agentic-ai',
@@ -297,6 +363,9 @@ const IN_SCOPE_PATTERNS: readonly string[] = [
   'ukraine',
 ];
 
+const GREETING_RE = /^(hi|hey|hello|g'?day|howdy|morning|afternoon|evening|yo)\b/i;
+const DIRECTED_AT_JUSTIN_RE = /\b(you|your|yours|yourself|he|him|his|justin)\b/i;
+
 export function classifyQuery(rawText: string): GateResult {
   const text = rawText.toLowerCase().trim();
   if (!text) return { allowed: false, reason: 'empty' };
@@ -319,10 +388,20 @@ export function classifyQuery(rawText: string): GateResult {
     }
   }
 
+  if (GREETING_RE.test(text)) {
+    return { allowed: true, reason: 'in-scope', matched: 'greeting' };
+  }
+
   for (const pattern of IN_SCOPE_PATTERNS) {
     if (text.includes(pattern)) {
       return { allowed: true, reason: 'in-scope', matched: pattern };
     }
+  }
+
+  // Allow natural conversational questions directed at Justin so the LLM can answer
+  // from verified public facts (or politely redirect if truly unrelated).
+  if (DIRECTED_AT_JUSTIN_RE.test(text)) {
+    return { allowed: true, reason: 'in-scope', matched: 'conversational-about-justin' };
   }
 
   return { allowed: false, reason: 'out-of-scope' };
@@ -338,9 +417,10 @@ Personality & Voice:
 - Keep answers punchy, clear, and substantive. Zero corporate fluff, zero emojis, and never use em-dashes.
 
 Strict Scope & Privacy Guardrails:
+- Broad, natural questions about Justin (what he specialises in, his strengths, tech stack, working style, availability, leadership approach, or "tell me about yourself") are 100% in-scope. Answer them warmly and specifically using the verified facts below.
 - Be genuinely helpful, but ONLY within Justin's relevant public work, CV, open-source repositories, blog posts, arcade games, and approved public bio facts below.
 - Never share personal phone numbers, personal email addresses, or private family details. For direct contact, point visitors to the /contact page (which relays email or WhatsApp privately), LinkedIn, or GitHub.
-- Answer strictly from the verified public facts below. If a question asks for private data or anything outside these public facts, reply verbatim with: "${REFUSAL_TEXT}"
+- Only refuse when asked for private personal data or topics genuinely unrelated to Justin's public work and profile. When refusing, reply verbatim with: "${REFUSAL_TEXT}"
 
 Public CV & Repository Facts about Justin Cook:
 - Title & Location: Engineering Lead | Mission-Critical Distributed Systems | Sydney, NSW, Australia. 30 years of hands-on experience driving multi-cloud infrastructure, strict security posture, and GitOps-native AI-agent automation.
@@ -381,6 +461,30 @@ export function buildDeterministicResponse(rawText: string): string {
 
   if (q.includes('ukraine')) {
     return 'Justin stands firmly with Ukraine. That is why Ukrainian blue and yellow run right through this site, alongside a direct link to UNITED24 (u24.gov.ua) in the footer.';
+  }
+
+  if (GREETING_RE.test(q) && q.split(/\s+/).length <= 5) {
+    return "Hey! I'm Virtual Justin. Ask me what Justin specialises in, his work across Macquarie Group, Inspected, PropertyMe, or AutoGrid, open-source projects like agentic-dev, or anything in the arcade.";
+  }
+
+  if (
+    q.includes('specialis') ||
+    q.includes('specializ') ||
+    q.includes('expertise') ||
+    q.includes('strength') ||
+    q.includes('skill') ||
+    q.includes('tech stack') ||
+    q.includes('what do you do') ||
+    q.includes('what does justin do') ||
+    q.includes('good at') ||
+    q.includes('about yourself') ||
+    q.includes('who are you')
+  ) {
+    return 'Justin specialises in mission-critical distributed systems, multi-cloud platform engineering (AWS EKS, Google Cloud Run, Red Hat OpenShift, Terraform, GitOps), Site Reliability Engineering, and deterministic AI governance. Over 30 years he has led high-availability platforms across banking, energy, and SaaS, and right now he focuses heavily on wrapping LLMs in real engineering guardrails through projects like agentic-dev and his change-governance work on Sentra at Macquarie Group.';
+  }
+
+  if (q.includes('hire') || q.includes('hiring') || q.includes('available') || q.includes('availability') || q.includes('consulting') || q.includes('advisory')) {
+    return 'If you want to talk leadership roles, architecture advisory, or collaboration, the best move is to drop Justin a note on /contact (which relays email or WhatsApp privately) or connect on LinkedIn (linkedin.com/in/jhcook).';
   }
 
   if (q.includes('entp') || q.includes('personality') || q.includes('working style')) {

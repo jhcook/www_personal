@@ -75,8 +75,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
             { role: 'system', content: VIRTUAL_JUSTIN_SYSTEM_PROMPT },
             { role: 'user', content: message },
           ],
-          max_tokens: 240,
-          temperature: 0.2,
+          max_tokens: 340,
+          temperature: 0.4,
         });
 
         const text = typeof aiResult?.response === 'string' ? aiResult.response.trim() : '';
