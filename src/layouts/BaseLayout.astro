@@ -20,6 +20,8 @@ const {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" id="metaColorScheme" content="dark" />
+    <meta name="darkreader-lock" />
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -34,9 +36,12 @@ const {
         try {
           var saved = localStorage.getItem('jhcook-theme');
           if (saved === 'light' || saved === 'dark') {
+            var scheme = saved === 'light' ? 'only light' : 'dark';
             document.documentElement.setAttribute('data-theme', saved);
             document.documentElement.classList.toggle('theme-light', saved === 'light');
-            document.documentElement.style.colorScheme = saved;
+            document.documentElement.style.colorScheme = scheme;
+            var meta = document.getElementById('metaColorScheme');
+            if (meta) meta.setAttribute('content', scheme);
           }
         } catch (e) {}
       })();
@@ -236,9 +241,12 @@ const {
 
         function applyTheme(theme) {
           var next = theme === 'light' ? 'light' : 'dark';
+          var scheme = next === 'light' ? 'only light' : 'dark';
           document.documentElement.setAttribute('data-theme', next);
           document.documentElement.classList.toggle('theme-light', next === 'light');
-          document.documentElement.style.colorScheme = next;
+          document.documentElement.style.colorScheme = scheme;
+          var meta = document.getElementById('metaColorScheme');
+          if (meta) meta.setAttribute('content', scheme);
           if (document.body) {
             document.body.setAttribute('data-theme', next);
           }
@@ -252,6 +260,13 @@ const {
         }
 
         applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+
+        window.addEventListener('pageshow', function () {
+          try {
+            var saved = localStorage.getItem('jhcook-theme');
+            if (saved === 'light' || saved === 'dark') applyTheme(saved);
+          } catch (e) {}
+        });
 
         if (themeToggleBtn) {
           themeToggleBtn.addEventListener('click', function () {
