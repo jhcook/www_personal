@@ -4,14 +4,36 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 
 export const prerender = true;
 
+const VERTICALS = [
+  { key: 'all', label: 'All' },
+  { key: 'field-notes-and-essays', label: 'Field Notes & Essays' },
+  { key: 'current-events', label: 'Current Events' },
+  { key: 'random-technical-confrontations', label: 'Random Technical Confrontations' },
+] as const;
+
+function verticalKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
 const posts = (await getCollection('blog')).sort(
   (a, b) => new Date(b.data.pubDate).getTime() - new Date(a.data.pubDate).getTime()
 );
+
+const counts: Record<string, number> = { all: posts.length };
+for (const v of VERTICALS) {
+  if (v.key !== 'all') {
+    counts[v.key] = posts.filter((p) => verticalKey(p.data.vertical) === v.key).length;
+  }
+}
 ---
 
 <BaseLayout
   title="Blog | Justin Cook"
-  description="Field notes and essays on deterministic AI, the Oracle Preflight Pattern, Kubernetes, and local infrastructure."
+  description="Field Notes & Essays, Current Events, and Random Technical Confrontations on AI systems, distributed infrastructure, and real-world debugging."
   activeNav="blog"
 >
   <main class="container">
@@ -19,31 +41,137 @@ const posts = (await getCollection('blog')).sort(
       <div class="section-header">
         <div class="section-title-wrap">
           <span class="section-index">BLOG //</span>
-          <h1>Field Notes &amp; Essays</h1>
+          <h1 id="blogHeading">Writing &amp; Dispatches</h1>
         </div>
-        <span class="section-sub">WRITING &amp; ARCHITECTURE NOTES</span>
+        <span class="section-sub">FIELD NOTES · CURRENT EVENTS · TECHNICAL CONFRONTATIONS</span>
       </div>
 
-      <div class="blog-grid">
+      <div class="filter-bar" role="tablist" aria-label="Blog verticals">
         {
-          posts.map((post) => (
-            <a href={`/blog/${post.slug}`} class="blog-card">
-              {post.data.coverImage && (
-                <img src={post.data.coverImage} alt={post.data.title} class="blog-card-img" loading="lazy" />
-              )}
-              <div class="blog-card-body">
-                <div class="note-meta">
-                  <span>{post.data.category}</span>
-                  <span>{post.data.pubDate}</span>
-                  <span>{post.data.readTime}</span>
-                </div>
-                <div class="blog-card-title">{post.data.title}</div>
-                <div class="blog-card-desc">{post.data.description}</div>
-              </div>
-            </a>
+          VERTICALS.map((v) => (
+            <button
+              type="button"
+              class={`filter-btn ${v.key === 'all' ? 'active' : ''}`}
+              data-vertical-filter={v.key}
+              data-vertical-label={v.label}
+              role="tab"
+              aria-selected={v.key === 'all' ? 'true' : 'false'}
+            >
+              {v.label} ({counts[v.key] ?? 0})
+            </button>
           ))
         }
       </div>
+
+      <div class="blog-grid" id="blogGrid">
+        {
+          posts.map((post) => {
+            const vKey = verticalKey(post.data.vertical);
+            return (
+              <a href={`/blog/${post.slug}`} class="blog-card" data-vertical={vKey}>
+                {post.data.coverImage && (
+                  <img src={post.data.coverImage} alt={post.data.title} class="blog-card-img" loading="lazy" />
+                )}
+                <div class="blog-card-body">
+                  <div class="note-meta">
+                    <span class="vertical-pill">{post.data.vertical}</span>
+                    <span>{post.data.category}</span>
+                    <span>{post.data.pubDate}</span>
+                    <span>{post.data.readTime}</span>
+                  </div>
+                  <div class="blog-card-title">{post.data.title}</div>
+                  <div class="blog-card-desc">{post.data.description}</div>
+                </div>
+              </a>
+            );
+          })
+        }
+      </div>
+
+      <div class="blog-empty" id="blogEmpty" hidden>
+        <p class="mono" style="font-size: 0.85rem; color: var(--text-secondary);">
+          No posts published in <strong id="blogEmptyName">this vertical</strong> yet. Check back soon.
+        </p>
+      </div>
     </section>
   </main>
+
+  <style is:global>
+    .vertical-pill {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .blog-card.hidden {
+      display: none;
+    }
+
+    .blog-empty {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 28px 24px;
+      text-align: center;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-vertical-filter]'));
+      var cards = Array.prototype.slice.call(document.querySelectorAll('#blogGrid .blog-card'));
+      var emptyEl = document.getElementById('blogEmpty');
+      var emptyNameEl = document.getElementById('blogEmptyName');
+      var headingEl = document.getElementById('blogHeading');
+
+      function applyFilter(key, updateUrl) {
+        var matchedBtn = buttons.find(function (b) {
+          return b.getAttribute('data-vertical-filter') === key;
+        });
+        var activeKey = matchedBtn ? key : 'all';
+        var activeLabel = matchedBtn ? matchedBtn.getAttribute('data-vertical-label') : 'All';
+
+        buttons.forEach(function (btn) {
+          var isActive = btn.getAttribute('data-vertical-filter') === activeKey;
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-selected', String(isActive));
+        });
+
+        var visibleCount = 0;
+        cards.forEach(function (card) {
+          var show = activeKey === 'all' || card.getAttribute('data-vertical') === activeKey;
+          card.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+
+        if (headingEl) {
+          headingEl.textContent = activeKey === 'all' ? 'Writing & Dispatches' : activeLabel;
+        }
+
+        if (emptyEl) {
+          emptyEl.hidden = visibleCount > 0;
+          if (emptyNameEl) emptyNameEl.textContent = activeLabel;
+        }
+
+        if (updateUrl && window.history && window.history.replaceState) {
+          var url = new URL(window.location.href);
+          if (activeKey === 'all') {
+            url.searchParams.delete('vertical');
+          } else {
+            url.searchParams.set('vertical', activeKey);
+          }
+          window.history.replaceState({}, '', url.pathname + url.search);
+        }
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyFilter(btn.getAttribute('data-vertical-filter') || 'all', true);
+        });
+      });
+
+      var params = new URLSearchParams(window.location.search);
+      var initial = params.get('vertical') || 'all';
+      applyFilter(initial, false);
+    })();
+  </script>
 </BaseLayout>

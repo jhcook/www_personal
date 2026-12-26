@@ -5,6 +5,9 @@ const blog = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string(),
+    vertical: z
+      .enum(['Field Notes & Essays', 'Current Events', 'Random Technical Confrontations'])
+      .default('Field Notes & Essays'),
     category: z.string(),
     pubDate: z.string(),
     readTime: z.string(),

@@ -28,6 +28,12 @@ const { Content } = await post.render();
 
       <header style="margin-bottom: 24px;">
         <div class="note-meta" style="margin-bottom: 10px;">
+          <a
+            href={`/blog?vertical=${post.data.vertical.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
+            style="color: var(--accent); font-weight: 600;"
+          >
+            {post.data.vertical}
+          </a>
           <span>{post.data.category}</span>
           <span>{post.data.pubDate}</span>
           <span>{post.data.readTime}</span>
