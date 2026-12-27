@@ -1,8 +1,18 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { PROFILE } from '../data/profile';
+import { getContactConfig } from '../lib/cms';
 
-export const prerender = true;
+export const prerender = false;
+
+const env = ((Astro.locals as { runtime?: { env?: { DB?: D1Database } } })?.runtime?.env || {}) as {
+  DB?: D1Database;
+};
+
+const contact = await getContactConfig(env.DB);
+const showEmail = contact.enableEmail !== false;
+const showWhatsApp = contact.enableWhatsApp !== false;
+const showBoth = showEmail && showWhatsApp;
+const defaultChannel = showEmail ? 'email' : 'whatsapp';
 ---
 
 <BaseLayout
@@ -15,36 +25,44 @@ export const prerender = true;
       <div class="section-header">
         <div class="section-title-wrap">
           <span class="section-index">CONTACT //</span>
-          <h1>Get in Touch</h1>
+          <h1>{contact.heading}</h1>
         </div>
-        <span class="section-sub">SYDNEY, NSW · AEST/AEDT</span>
+        <span class="section-sub">{contact.subLabel}</span>
       </div>
 
       <div class="contact-grid">
         <div class="game-panel">
           <div>
-            <h2 style="font-size: 1.2rem; margin-bottom: 6px;">Drop Me a Note</h2>
+            <h2 style="font-size: 1.2rem; margin-bottom: 6px;">{contact.introHeading}</h2>
             <p style="font-size: 0.92rem; color: var(--text-secondary); line-height: 1.62;">
-              Send a message to my inbox or straight to WhatsApp. Leave your email so I can get back to you.
+              {contact.introText}
             </p>
           </div>
 
-          <form id="contactForm" class="contact-form" novalidate>
+          <div class="auth-gate-card" id="contactAuthGate" hidden></div>
+
+          <form id="contactForm" class="contact-form" novalidate hidden>
             <div class="field-group">
               <span class="field-label">Send Via</span>
               <div class="channel-selector" role="radiogroup" aria-label="Send via">
-                <label class="channel-option active" data-channel-option>
-                  <input type="radio" name="channel" value="email" checked />
-                  <span>Email</span>
-                </label>
-                <label class="channel-option" data-channel-option>
-                  <input type="radio" name="channel" value="whatsapp" />
-                  <span>WhatsApp</span>
-                </label>
-                <label class="channel-option" data-channel-option>
-                  <input type="radio" name="channel" value="both" />
-                  <span>Both</span>
-                </label>
+                {showEmail && (
+                  <label class={`channel-option ${defaultChannel === 'email' ? 'active' : ''}`} data-channel-option>
+                    <input type="radio" name="channel" value="email" checked={defaultChannel === 'email'} />
+                    <span>Email</span>
+                  </label>
+                )}
+                {showWhatsApp && (
+                  <label class={`channel-option ${defaultChannel === 'whatsapp' ? 'active' : ''}`} data-channel-option>
+                    <input type="radio" name="channel" value="whatsapp" checked={defaultChannel === 'whatsapp'} />
+                    <span>WhatsApp</span>
+                  </label>
+                )}
+                {showBoth && (
+                  <label class="channel-option" data-channel-option>
+                    <input type="radio" name="channel" value="both" />
+                    <span>Both</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -103,7 +121,6 @@ export const prerender = true;
               ></textarea>
             </label>
 
-            <!-- Honeypot anti-spam field -->
             <div class="hp-field" aria-hidden="true">
               <label for="contactWebsite">Website</label>
               <input type="text" id="contactWebsite" name="website" tabindex="-1" autocomplete="off" />
@@ -124,29 +141,26 @@ export const prerender = true;
         <aside class="game-panel" style="gap: 16px;">
           <div>
             <span class="feature-kicker">ELSEWHERE</span>
-            <h2 style="font-size: 1.15rem; margin-top: 6px; margin-bottom: 6px;">Other Ways to Connect</h2>
+            <h2 style="font-size: 1.15rem; margin-top: 6px; margin-bottom: 6px;">{contact.elsewhereHeading}</h2>
             <p style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.6;">
-              Based in Sydney, NSW. Always happy to chat about engineering leadership, AI architecture, or open source.
+              {contact.elsewhereText}
             </p>
           </div>
 
           <div class="contact-links">
-            <a class="contact-link" href={PROFILE.links.linkedin} target="_blank" rel="noopener noreferrer">
-              <span>LinkedIn</span>
-              <span>-&gt;</span>
-            </a>
-            <a class="contact-link" href={PROFILE.links.githubPersonal} target="_blank" rel="noopener noreferrer">
-              <span>GitHub @jhcook</span>
-              <span>-&gt;</span>
-            </a>
-            <a class="contact-link" href={PROFILE.links.githubSecnix} target="_blank" rel="noopener noreferrer">
-              <span>GitHub @secnix</span>
-              <span>-&gt;</span>
-            </a>
-            <a class="contact-link" href="/cv">
-              <span>Printable CV</span>
-              <span>-&gt;</span>
-            </a>
+            {
+              contact.links.map((link) => (
+                <a
+                  class="contact-link"
+                  href={link.href}
+                  target={link.href.startsWith('http') ? '_blank' : undefined}
+                  rel={link.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                >
+                  <span>{link.label}</span>
+                  <span>-&gt;</span>
+                </a>
+              ))
+            }
           </div>
 
           <div style="padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px;">
@@ -171,14 +185,74 @@ export const prerender = true;
     (function () {
       'use strict';
 
+      const authGate = document.getElementById('contactAuthGate');
       const form = document.getElementById('contactForm');
+      const nameInput = document.getElementById('contactName');
+      const emailInput = document.getElementById('contactEmail');
       const submitBtn = document.getElementById('contactSubmitBtn');
       const statusEl = document.getElementById('contactStatus');
       const turnstileEl = document.getElementById('contactTurnstile');
       const channelLabels = document.querySelectorAll('[data-channel-option]');
 
-      if (window.SiteTurnstile && turnstileEl) {
-        window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+      function syncAuthUI(auth) {
+        if (!authGate || !form) return;
+        if (auth && auth.authenticated && auth.user && !auth.user.banned) {
+          authGate.hidden = true;
+          form.hidden = false;
+          if (nameInput && !nameInput.value) nameInput.value = auth.user.name || '';
+          if (emailInput && !emailInput.value) emailInput.value = auth.user.email || '';
+          if (window.SiteTurnstile && turnstileEl) {
+            window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+          }
+          return;
+        }
+
+        form.hidden = true;
+        authGate.hidden = false;
+        authGate.innerHTML = '';
+
+        if (auth && auth.authenticated && auth.user && auth.user.banned) {
+          authGate.classList.add('banned');
+          const copy = document.createElement('div');
+          copy.className = 'auth-gate-copy';
+          const title = document.createElement('div');
+          title.className = 'auth-gate-title';
+          title.textContent = 'Direct messaging is disabled for your account';
+          const desc = document.createElement('p');
+          desc.className = 'auth-gate-desc';
+          desc.textContent = auth.user.banReason
+            ? 'Reason: ' + auth.user.banReason
+            : 'Your account is currently suspended from sending messages.';
+          copy.appendChild(title);
+          copy.appendChild(desc);
+          authGate.appendChild(copy);
+          return;
+        }
+
+        authGate.classList.remove('banned');
+        const copy = document.createElement('div');
+        copy.className = 'auth-gate-copy';
+        const title = document.createElement('div');
+        title.className = 'auth-gate-title';
+        title.textContent = 'Sign in to send a message';
+        const desc = document.createElement('p');
+        desc.className = 'auth-gate-desc';
+        desc.textContent = 'Use Google, GitHub, Microsoft, or Apple to message me directly.';
+        copy.appendChild(title);
+        copy.appendChild(desc);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-primary';
+        btn.textContent = '[ Sign In to Contact ]';
+        btn.addEventListener('click', function () {
+          if (window.SiteAuth) {
+            window.SiteAuth.openModal('Sign in to send Justin a direct message.');
+          }
+        });
+
+        authGate.appendChild(copy);
+        authGate.appendChild(btn);
       }
 
       function syncChannelPills() {
@@ -261,6 +335,9 @@ export const prerender = true;
               syncChannelPills();
               if (window.showSiteToast) window.showSiteToast('Message sent');
             } else {
+              if (data.authRequired && window.SiteAuth) {
+                window.SiteAuth.openModal('Sign in to send a direct message.');
+              }
               showStatus(data.message || 'Could not send right now. Feel free to reach out on LinkedIn.', 'warn');
             }
           } catch {
@@ -273,6 +350,10 @@ export const prerender = true;
             }
           }
         });
+      }
+
+      if (window.SiteAuth) {
+        window.SiteAuth.subscribe(syncAuthUI);
       }
     })();
   </script>

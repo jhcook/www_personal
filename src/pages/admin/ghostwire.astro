@@ -1,0 +1,1902 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { canPublish, getAuthUser, type AuthEnv } from '../../lib/auth';
+import { listTopics } from '../../lib/db';
+
+export const prerender = false;
+
+const env = ((Astro.locals as { runtime?: { env?: AuthEnv } })?.runtime?.env || {}) as AuthEnv;
+const user = await getAuthUser(Astro.request, env);
+const hasAccess = Boolean(user && !user.banned && canPublish(user.role));
+const topics = hasAccess ? await listTopics(env.DB) : [];
+---
+
+<BaseLayout
+  title="Ghostwire Studio | Justin Cook"
+  description="Voice-first research, Browser Whisper interview, side-by-side fact-checked Copy Desk, theme-aligned cover generation, and direct blog publishing."
+  activeNav="admin"
+>
+  <main class="container gw-container">
+    <section>
+      <div class="section-header" style="margin-bottom: 18px;">
+        <div class="section-title-wrap">
+          <span class="section-index">EDITORIAL //</span>
+          <h1>Ghostwire</h1>
+        </div>
+        <div class="gw-row">
+          {
+            user && hasAccess && (
+              <>
+                <label class="gw-compute-wrap" title="Default is Local Only ($0). Switch to Remote Cloud only when you explicitly want to use paid cloud APIs.">
+                  <span class="gw-field-lbl">Compute</span>
+                  <select id="gwComputeMode" class="gw-select gw-select-compact" aria-label="Compute Mode">
+                    <option value="local">Local Only ($0)</option>
+                    <option value="remote">Remote Cloud (Paid)</option>
+                  </select>
+                </label>
+                <span class="gw-badge">
+                  {user.name} · {user.role}
+                </span>
+              </>
+            )
+          }
+          <a href="/admin" class="gw-btn gw-btn-secondary">
+            &lt;- Admin Studio
+          </a>
+        </div>
+      </div>
+
+      {
+        hasAccess && (
+          <div id="gwRemoteCostBanner" class="gw-cost-banner" hidden style="margin-bottom: 14px;">
+            <strong>Remote Cloud (Paid) Enabled:</strong> Requests without a local server may call Cloudflare Workers AI (10,000 free Neurons/day, then $0.011 per 1,000 Neurons, roughly $0.001 to $0.005 per draft or FLUX cover image) or your configured Gemini API key (token-based billing). Local oMLX and Browser Whisper are still preferred when available. Switch back to <strong>Local Only ($0)</strong> to block all cloud API calls.
+          </div>
+        )
+      }
+
+      {
+        !hasAccess ? (
+          <div class="gw-card" style="max-width: 620px;">
+            <h2 style="font-size: 1.15rem; margin: 0 0 8px;">Publisher Access Required</h2>
+            <p class="gw-muted" style="margin-bottom: 14px; line-height: 1.6;">
+              {user
+                ? 'Your account does not have publisher or admin permissions to use Ghostwire Studio.'
+                : 'Sign in with a publisher or admin account to open Ghostwire Studio.'}
+            </p>
+            <div class="gw-row">
+              {!user && (
+                <button type="button" class="gw-btn gw-btn-blue" id="gwSignInBtn">
+                  Sign In
+                </button>
+              )}
+              <a href="/admin" class="gw-btn gw-btn-secondary">
+                &lt;- Back to Admin
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div id="gwRoot">
+            {/* PRESSROOM VIEW (MATCHES STANDALONE GHOSTWIRE PRESSROOM) */}
+            <div id="gwPressroomView" class="gw-stack">
+              <div id="gwPressHwBanner" class="gw-hw-banner">
+                Measuring browser WebGPU, CPU cores, and RAM for local Whisper readiness...
+              </div>
+
+              <div class="gw-card">
+                <div class="gw-between" style="margin-bottom: 12px;">
+                  <h2 style="font-size: 1.12rem; margin: 0;">New Engagement</h2>
+                  <span class="gw-muted">Create a topic to launch Research &amp; Scope -&gt; On The Record -&gt; Copy Desk.</span>
+                </div>
+
+                <form id="gwNewForm" class="gw-new-grid">
+                  <input
+                    type="text"
+                    id="gwNewTitle"
+                    class="gw-input"
+                    required
+                    maxlength="140"
+                    placeholder="Article title"
+                  />
+                  <input
+                    type="text"
+                    id="gwNewTopic"
+                    class="gw-input gw-span-2"
+                    required
+                    maxlength="400"
+                    placeholder="Topic to research &amp; interview on"
+                  />
+                  <input
+                    type="text"
+                    id="gwNewAudience"
+                    class="gw-input"
+                    maxlength="200"
+                    placeholder="Target audience (optional)"
+                  />
+                  <select id="gwNewTopicSlug" class="gw-select" aria-label="Blog Vertical">
+                    {topics.length > 0 ? (
+                      topics.map((t) => <option value={t.slug}>{t.name}</option>)
+                    ) : (
+                      <>
+                        <option value="field-notes-and-essays">Field Notes &amp; Essays</option>
+                        <option value="current-events">Current Events</option>
+                        <option value="random-technical-confrontations">Random Technical Confrontations</option>
+                      </>
+                    )}
+                  </select>
+                  <select id="gwNewPersona" class="gw-select" aria-label="Editorial Persona">
+                    <option value="blogger">Copy Desk: First-Person Blogger</option>
+                    <option value="reporter">Copy Desk: Newspaper Reporter</option>
+                    <option value="anchor">Copy Desk: News Anchor</option>
+                    <option value="podcast">Cadence: Podcast Episode</option>
+                  </select>
+                  <input
+                    type="text"
+                    id="gwNewCategory"
+                    class="gw-input"
+                    value="Field Note"
+                    maxlength="48"
+                    placeholder="Category tag"
+                  />
+                  <button type="submit" class="gw-btn gw-btn-green" id="gwCreateBtn">
+                    Create &amp; Open -&gt;
+                  </button>
+                </form>
+              </div>
+
+              <div class="gw-card">
+                <div class="gw-between" style="margin-bottom: 14px;">
+                  <h2 style="font-size: 1.12rem; margin: 0;">Active Engagements (<span id="gwCount">0</span>)</h2>
+                  <div class="gw-row" id="gwStageFilters">
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter active" data-stage="all">All</button>
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter" data-stage="idea">Idea</button>
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter" data-stage="research">Research</button>
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter" data-stage="interview">Interview</button>
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter" data-stage="draft">Draft</button>
+                    <button type="button" class="gw-btn gw-btn-secondary gw-filter" data-stage="published">Published</button>
+                    <button type="button" class="gw-btn gw-btn-secondary" id="gwRefreshBtn">Refresh</button>
+                  </div>
+                </div>
+                <div id="gwList" class="gw-eng-grid">
+                  <p class="gw-muted">Loading engagements...</p>
+                </div>
+              </div>
+            </div>
+
+            {/* ENGAGEMENT WORKSPACE VIEW (MATCHES STANDALONE /engagements/[id]) */}
+            <div id="gwWorkspaceView" class="gw-stack" hidden>
+              <div class="gw-topbar-strip">
+                <div class="gw-row">
+                  <button type="button" class="gw-link-btn" id="gwBackPressroomBtn">
+                    &lt;- Pressroom
+                  </button>
+                  <strong id="gwActiveTitle" style="font-size: 1rem;"></strong>
+                  <span id="gwActiveStage" class="gw-badge gw-badge-info"></span>
+                </div>
+                <div class="gw-row">
+                  <span id="gwWhisperBadge" class="gw-badge">STT: browser-whisper</span>
+                  <a id="gwLiveLink" class="gw-link-btn" href="#" hidden target="_blank" rel="noopener">
+                    View Live Post -&gt;
+                  </a>
+                  <button type="button" class="gw-btn gw-btn-danger" id="gwDeleteBtn">Delete</button>
+                </div>
+              </div>
+
+              <div class="gw-card">
+                <div class="gw-between">
+                  <div>
+                    <p class="gw-muted" style="margin-bottom: 2px;">
+                      Topic: <strong id="gwActiveTopic" style="color: var(--text-primary);"></strong>
+                    </p>
+                    <p id="gwActiveAudienceWrap" class="gw-muted" hidden>
+                      Audience: <span id="gwActiveAudience"></span>
+                    </p>
+                  </div>
+                  <div class="gw-row" id="gwStageTabs">
+                    <button type="button" class="gw-tab-btn active" data-gw-tab="research">
+                      1. Research &amp; Scope
+                    </button>
+                    <button type="button" class="gw-tab-btn" data-gw-tab="interview">
+                      2. On The Record
+                    </button>
+                    <button type="button" class="gw-tab-btn" data-gw-tab="draft">
+                      3. Copy Desk &amp; Publish
+                    </button>
+                  </div>
+                </div>
+
+                <div id="gwHwBanner" class="gw-hw-banner" style="margin-top: 12px;">
+                  Measuring browser GPU and hardware capabilities...
+                </div>
+                <div id="gwStageHint" class="gw-hint" style="margin-top: 10px;"></div>
+                <div id="gwStatus" class="gw-status-bar" role="status" style="margin-top: 8px;"></div>
+              </div>
+
+              {/* TAB 1: RESEARCH & SCOPE */}
+              <div class="gw-card gw-pane" data-gw-pane="research">
+                <div class="gw-between" style="margin-bottom: 14px;">
+                  <div>
+                    <h2 style="font-size: 1.15rem; margin: 0;">Research &amp; Scope</h2>
+                    <p class="gw-muted" style="margin-top: 3px;">
+                      Generate web-validated background angles and lock your interview questions before hitting record.
+                    </p>
+                  </div>
+                  <div class="gw-row">
+                    <button type="button" class="gw-btn gw-btn-blue" id="gwRunResearchBtn">
+                      Run Research Pass
+                    </button>
+                    <button type="button" class="gw-btn gw-btn-green" id="gwSaveScopeBtn">
+                      Save Scope &amp; Go to Interview -&gt;
+                    </button>
+                  </div>
+                </div>
+
+                <div class="gw-split">
+                  <div>
+                    <h3 style="font-size: 0.96rem; margin: 0 0 10px;">Background Research Notes</h3>
+                    <div id="gwNotesList"></div>
+                    <div class="gw-row" style="margin-top: 8px;">
+                      <input
+                        id="gwNewNoteInput"
+                        class="gw-input"
+                        placeholder="Add a research note or fact to verify..."
+                        style="flex: 1;"
+                      />
+                      <button type="button" id="gwAddNoteBtn" class="gw-btn gw-btn-secondary">Add</button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 style="font-size: 0.96rem; margin: 0 0 10px;">Interview Questions</h3>
+                    <div id="gwQuestionsList"></div>
+                    <div class="gw-row" style="margin-top: 8px;">
+                      <input
+                        id="gwNewQuestionInput"
+                        class="gw-input"
+                        placeholder="Add a custom interview question..."
+                        style="flex: 1;"
+                      />
+                      <button type="button" id="gwAddQuestionBtn" class="gw-btn gw-btn-secondary">Add</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* TAB 2: ON THE RECORD */}
+              <div class="gw-stack gw-pane" data-gw-pane="interview" hidden>
+                <div class="gw-card">
+                  <div class="gw-between">
+                    <div>
+                      <h2 style="font-size: 1.15rem; margin: 0;">On The Record</h2>
+                      <p class="gw-muted" style="margin-top: 3px;">
+                        Polite spoken interview powered by local Browser Whisper (WebGPU/WASM) with live barge-in audio.
+                      </p>
+                    </div>
+                    <div class="gw-row">
+                      <label class="gw-check">
+                        <input type="checkbox" id="gwSpeakToggle" checked />
+                        <span>Speak host replies</span>
+                      </label>
+                      <button type="button" class="gw-btn gw-btn-blue" id="gwStartInterviewBtn">
+                        Start Interview
+                      </button>
+                      <button type="button" class="gw-btn gw-btn-green" id="gwGoDraftBtn">
+                        Move to Copy Desk -&gt;
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="gw-card">
+                  <div class="gw-between" style="margin-bottom: 12px;">
+                    <h3 style="font-size: 0.98rem; margin: 0;">Live Transcript</h3>
+                    <div class="gw-row">
+                      <button type="button" class="gw-btn gw-btn-secondary" id="gwStopTtsBtn">Stop Host Audio</button>
+                      <button type="button" class="gw-btn gw-btn-secondary" id="gwClarifyBtn">Re-ask / Clarify Last Point</button>
+                    </div>
+                  </div>
+
+                  <div class="gw-transcript" id="gwTranscript">
+                    <p class="gw-muted">Click "Start Interview" above to begin the conversation.</p>
+                  </div>
+
+                  <div style="margin-top: 14px; display: grid; gap: 10px;">
+                    <div class="gw-row">
+                      <button type="button" class="gw-btn gw-btn-record" id="gwRecordBtn">
+                        Start Recording Answer
+                      </button>
+                      <span id="gwRecStatus" class="gw-muted">
+                        Ready (click Record to speak with Browser Whisper, or type below)
+                      </span>
+                    </div>
+                    <div class="gw-row" style="align-items: stretch;">
+                      <textarea
+                        id="gwAnswerInput"
+                        class="gw-textarea"
+                        rows="2"
+                        placeholder="Your spoken transcript will appear here (or type your answer directly)..."
+                        style="flex: 1;"
+                      ></textarea>
+                      <button type="button" class="gw-btn gw-btn-green" id="gwSendAnswerBtn">
+                        Send Turn -&gt;
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* TAB 3: COPY DESK & PUBLISHING */}
+              <div class="gw-stack gw-pane" data-gw-pane="draft" hidden>
+                <div class="gw-card">
+                  <div class="gw-between" style="margin-bottom: 14px;">
+                    <div>
+                      <h2 style="font-size: 1.15rem; margin: 0;">Copy Desk &amp; Publishing</h2>
+                      <p class="gw-muted" style="margin-top: 3px;">
+                        Verify quotes side-by-side, switch journalistic personas without re-recording, and publish to /blog.
+                      </p>
+                    </div>
+                    <div class="gw-row">
+                      <select id="gwDraftPersona" class="gw-select" style="width: auto; min-width: 195px;">
+                        <option value="blogger">First-Person Blogger</option>
+                        <option value="reporter">Newspaper Reporter</option>
+                        <option value="anchor">News Anchor (Teleprompter)</option>
+                        <option value="podcast">Cadence Podcast Script</option>
+                      </select>
+                      <label class="gw-check" title="Include verified research and fact-check links at the bottom of the post">
+                        <input type="checkbox" id="gwIncludeSources" checked />
+                        <span>Include sources</span>
+                      </label>
+                      <button type="button" class="gw-btn gw-btn-blue" id="gwGenerateDraftBtn">
+                        Generate Draft
+                      </button>
+                      <button type="button" class="gw-btn gw-btn-secondary" id="gwSaveDraftBtn">
+                        Save Draft
+                      </button>
+                      <button type="button" class="gw-btn gw-btn-green" id="gwPublishBtn">
+                        Publish to Site
+                      </button>
+                    </div>
+                  </div>
+
+                  <div id="gwPublishBanner" class="gw-pub-banner" hidden style="margin-bottom: 14px;">
+                    <div class="gw-between">
+                      <span>
+                        <strong>Published!</strong> Live at <code id="gwPublishSlugLabel"></code>.
+                      </span>
+                      <a id="gwPublishBannerLink" class="gw-link-btn" href="#" target="_blank" rel="noopener">
+                        Open Live Post -&gt;
+                      </a>
+                    </div>
+                  </div>
+
+                  <div class="gw-split">
+                    <div>
+                      <h3 style="font-size: 0.96rem; margin: 0 0 10px;">Transcript &amp; Research Reference</h3>
+                      <div id="gwRefTranscript" class="gw-transcript" style="max-height: 520px;"></div>
+                    </div>
+                    <div>
+                      <div class="gw-between" style="margin-bottom: 8px;">
+                        <h3 style="font-size: 0.96rem; margin: 0;">Draft (Markdown)</h3>
+                        <div class="gw-row">
+                          <span id="gwWordCount" class="gw-badge">0 words</span>
+                          <button type="button" class="gw-btn gw-btn-secondary gw-btn-sm" id="gwCopyMdBtn">Copy</button>
+                          <button type="button" class="gw-btn gw-btn-secondary gw-btn-sm" id="gwDownloadMdBtn">Download .md</button>
+                        </div>
+                      </div>
+                      <textarea
+                        id="gwDraftEditor"
+                        class="gw-textarea"
+                        rows="22"
+                        placeholder="Click 'Generate Draft' to ghostwrite from your interview transcript..."
+                      ></textarea>
+                    </div>
+                  </div>
+                </div>
+
+                {/* COVER IMAGE & BLOG SETTINGS */}
+                <div class="gw-split">
+                  <div class="gw-card">
+                    <div class="gw-between" style="margin-bottom: 12px;">
+                      <div>
+                        <h3 style="font-size: 1rem; margin: 0;">Theme-Aligned Cover Image</h3>
+                        <p class="gw-muted" style="margin-top: 2px;">
+                          Generates artwork tuned to your active site palette and saves it to Pictures (/api/media).
+                        </p>
+                      </div>
+                      <button type="button" class="gw-btn gw-btn-blue" id="gwGenCoverBtn">
+                        Generate Cover
+                      </button>
+                    </div>
+
+                    <div class="gw-stack" style="gap: 10px;">
+                      <label class="gw-field">
+                        <span class="gw-field-lbl">Art Direction / Visual Prompt (Optional)</span>
+                        <input
+                          type="text"
+                          id="gwCoverPrompt"
+                          class="gw-input"
+                          maxlength="300"
+                          placeholder="Leave blank to auto-style from title and active site palette"
+                        />
+                      </label>
+
+                      <label class="gw-field">
+                        <span class="gw-field-lbl">Cover Image URL</span>
+                        <input
+                          type="text"
+                          id="gwCoverUrl"
+                          class="gw-input mono"
+                          maxlength="300"
+                          placeholder="/api/media/img_..."
+                        />
+                      </label>
+
+                      <div id="gwCoverPreviewWrap" class="gw-cover-wrap" hidden>
+                        <img id="gwCoverPreview" class="gw-cover-img" src="" alt="Generated cover preview" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="gw-card">
+                    <h3 style="font-size: 1rem; margin: 0 0 4px;">Blog Publishing Settings</h3>
+                    <p class="gw-muted" style="margin-bottom: 12px;">
+                      Controls how this article appears on /blog and topic filters.
+                    </p>
+
+                    <div class="gw-stack" style="gap: 10px;">
+                      <div class="gw-row-two">
+                        <label class="gw-field">
+                          <span class="gw-field-lbl">Post Title</span>
+                          <input type="text" id="gwPubTitle" class="gw-input" maxlength="140" />
+                        </label>
+                        <label class="gw-field">
+                          <span class="gw-field-lbl">URL Slug (Auto if blank)</span>
+                          <input type="text" id="gwPubSlug" class="gw-input mono" maxlength="100" placeholder="auto-from-title" />
+                        </label>
+                      </div>
+
+                      <div class="gw-row-two">
+                        <label class="gw-field">
+                          <span class="gw-field-lbl">Blog Vertical</span>
+                          <select id="gwPubTopic" class="gw-select">
+                            {topics.length > 0 ? (
+                              topics.map((t) => <option value={t.slug}>{t.name}</option>)
+                            ) : (
+                              <>
+                                <option value="field-notes-and-essays">Field Notes &amp; Essays</option>
+                                <option value="current-events">Current Events</option>
+                                <option value="random-technical-confrontations">Random Technical Confrontations</option>
+                              </>
+                            )}
+                          </select>
+                        </label>
+                        <label class="gw-field">
+                          <span class="gw-field-lbl">Category Tag</span>
+                          <input type="text" id="gwPubCategory" class="gw-input" maxlength="48" value="Field Note" />
+                        </label>
+                      </div>
+
+                      <label class="gw-field">
+                        <span class="gw-field-lbl">Card Summary (Auto-derived if blank)</span>
+                        <input type="text" id="gwPubDesc" class="gw-input" maxlength="300" placeholder="Optional one-sentence card summary..." />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+    </section>
+  </main>
+
+  <style is:global>
+    .gw-container [hidden] {
+      display: none !important;
+    }
+
+    .gw-container {
+      max-width: 1180px;
+    }
+
+    .gw-stack {
+      display: grid;
+      gap: 16px;
+    }
+
+    .gw-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+
+    .gw-topbar-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .gw-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .gw-between {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .gw-muted {
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      margin: 0;
+    }
+
+    .gw-new-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      align-items: center;
+    }
+
+    .gw-span-2 {
+      grid-column: span 2;
+    }
+
+    @media (max-width: 900px) {
+      .gw-new-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .gw-span-2 {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .gw-new-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .gw-span-2 {
+        grid-column: span 1;
+      }
+    }
+
+    .gw-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .gw-row-two {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 860px) {
+      .gw-split,
+      .gw-row-two {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .gw-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .gw-field-lbl {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .gw-input,
+    .gw-select,
+    .gw-textarea {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 8px 11px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      line-height: 1.45;
+      outline: none;
+    }
+
+    .gw-input:focus,
+    .gw-select:focus,
+    .gw-textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-dim);
+    }
+
+    .gw-select {
+      appearance: none;
+      -webkit-appearance: none;
+      height: 38px;
+      padding: 0 32px 0 11px;
+      cursor: pointer;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa7b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 14px;
+    }
+
+    .gw-compute-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .gw-select-compact {
+      width: auto;
+      min-width: 170px;
+      height: 34px;
+      font-size: 0.82rem;
+    }
+
+    .gw-cost-banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--accent-warm-dim);
+      border: 1px solid var(--accent-warm-border);
+      color: var(--accent-warm);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    .gw-textarea {
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .gw-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      font-family: inherit;
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: filter 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+
+    .gw-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .gw-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .gw-btn-sm {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+
+    .gw-btn-blue {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .gw-btn-blue,
+    :root:not([data-theme="light"]) .gw-btn-blue {
+      color: #06131c;
+    }
+
+    .gw-btn-green {
+      background: #238636;
+      border-color: #2ea043;
+      color: #ffffff;
+    }
+
+    .gw-btn-secondary {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .gw-btn-secondary:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    .gw-btn-danger {
+      background: transparent;
+      border-color: var(--border-strong);
+      color: #f85149;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+
+    .gw-btn-danger:hover:not(:disabled) {
+      border-color: #f85149;
+    }
+
+    .gw-btn-record {
+      background: #b62324;
+      border-color: #f85149;
+      color: #ffffff;
+    }
+
+    .gw-btn-record.active {
+      animation: gwPulse 1.2s infinite;
+    }
+
+    @keyframes gwPulse {
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.55);
+      }
+      50% {
+        box-shadow: 0 0 0 8px rgba(248, 81, 73, 0);
+      }
+    }
+
+    .gw-filter.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .gw-filter.active,
+    :root:not([data-theme="light"]) .gw-filter.active {
+      color: #06131c;
+    }
+
+    .gw-tab-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-secondary);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .gw-tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    [data-theme="dark"] .gw-tab-btn.active,
+    :root:not([data-theme="light"]) .gw-tab-btn.active {
+      color: #06131c;
+    }
+
+    .gw-link-btn {
+      color: var(--accent);
+      font-size: 0.88rem;
+      font-weight: 500;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .gw-link-btn:hover {
+      text-decoration: underline;
+    }
+
+    .gw-badge {
+      font-size: 0.75rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .gw-badge-info {
+      background: var(--accent-dim);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .gw-badge-published {
+      background: var(--gate-pass-bg);
+      border-color: var(--gate-pass-border);
+      color: var(--gate-pass);
+    }
+
+    .gw-badge-draft {
+      background: var(--accent-warm-dim);
+      border-color: var(--accent-warm-border);
+      color: var(--accent-warm);
+    }
+
+    .gw-eng-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .gw-eng-card {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 140ms ease;
+    }
+
+    .gw-eng-card:hover {
+      border-color: var(--accent);
+    }
+
+    .gw-eng-title {
+      font-weight: 600;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+      text-align: left;
+    }
+
+    .gw-eng-title:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .gw-hw-banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-base);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .gw-hw-banner.gpu-ready {
+      background: var(--gate-pass-bg);
+      border-color: var(--gate-pass-border);
+      color: var(--gate-pass);
+    }
+
+    .gw-hw-banner.wasm-only,
+    .gw-hw-banner.unsupported {
+      background: var(--accent-warm-dim);
+      border-color: var(--accent-warm-border);
+      color: var(--accent-warm);
+    }
+
+    .gw-hint {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent-border);
+      font-size: 0.85rem;
+      color: var(--text-primary);
+    }
+
+    .gw-status-bar {
+      font-size: 0.84rem;
+      color: var(--accent);
+      min-height: 1.2rem;
+    }
+
+    .gw-status-bar.error {
+      color: var(--accent-warm);
+    }
+
+    .gw-pub-banner {
+      padding: 11px 14px;
+      border-radius: 8px;
+      background: var(--gate-pass-bg);
+      border: 1px solid var(--gate-pass-border);
+      color: var(--gate-pass);
+      font-size: 0.88rem;
+    }
+
+    .gw-list-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .gw-list-row input {
+      flex: 1;
+    }
+
+    .gw-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .gw-transcript {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      max-height: 410px;
+      overflow-y: auto;
+      display: grid;
+      gap: 10px;
+    }
+
+    .gw-turn {
+      padding: 10px 13px;
+      border-radius: 8px;
+      line-height: 1.48;
+      font-size: 0.88rem;
+    }
+
+    .gw-turn.host {
+      background: var(--bg-surface);
+      border-left: 3px solid var(--accent);
+    }
+
+    .gw-turn.user {
+      background: var(--gate-pass-bg);
+      border-left: 3px solid var(--gate-pass);
+    }
+
+    .gw-turn-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .gw-cover-wrap {
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+
+    .gw-cover-img {
+      width: 100%;
+      max-height: 280px;
+      object-fit: cover;
+      display: block;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      var signInBtn = document.getElementById('gwSignInBtn');
+      if (signInBtn) {
+        signInBtn.addEventListener('click', function () {
+          if (window.SiteAuth) window.SiteAuth.openModal('Sign in to open Ghostwire Studio.');
+        });
+      }
+
+      var root = document.getElementById('gwRoot');
+      if (!root) return;
+
+      var pressroomView = document.getElementById('gwPressroomView');
+      var workspaceView = document.getElementById('gwWorkspaceView');
+      var statusEl = document.getElementById('gwStatus');
+      var whisperBadge = document.getElementById('gwWhisperBadge');
+      var listEl = document.getElementById('gwList');
+      var countEl = document.getElementById('gwCount');
+
+      var STAGE_HINTS = {
+        research:
+          'Step 1 (Research & Scope): Click "Run Research Pass" to generate web-validated notes and 6 questions. Prune or edit any row, then click "Save Scope & Go to Interview ->".',
+        interview:
+          'Step 2 (On The Record): Click "Start Interview" to hear Question 1, then click "Start Recording Answer" (or type) and hit "Send Turn ->" until your points are covered.',
+        draft:
+          'Step 3 (Copy Desk & Publish): Pick a persona, click "Generate Draft", verify quotes against the left transcript panel, optionally generate a cover image, and click "Publish to Site".',
+      };
+
+      var engagements = [];
+      var activeStageFilter = 'all';
+      var active = null;
+      var notesState = [];
+      var questionsState = [];
+      var transcriptState = [];
+      var whisperWorker = null;
+      var pendingTranscriptions = new Map();
+      var mediaRecorder = null;
+      var audioChunks = [];
+
+      var computeSelect = document.getElementById('gwComputeMode');
+      var costBanner = document.getElementById('gwRemoteCostBanner');
+      var savedMode = '';
+      try {
+        savedMode = window.localStorage.getItem('gw_compute_mode') || 'local';
+      } catch {
+        savedMode = 'local';
+      }
+      var computeMode = savedMode === 'remote' ? 'remote' : 'local';
+
+      function isRemoteEnabled() {
+        return computeMode === 'remote';
+      }
+
+      function syncComputeModeUI() {
+        if (computeSelect) computeSelect.value = computeMode;
+        if (costBanner) costBanner.hidden = computeMode !== 'remote';
+      }
+
+      if (computeSelect) {
+        computeSelect.addEventListener('change', function () {
+          computeMode = computeSelect.value === 'remote' ? 'remote' : 'local';
+          try {
+            window.localStorage.setItem('gw_compute_mode', computeMode);
+          } catch {}
+          syncComputeModeUI();
+        });
+      }
+      syncComputeModeUI();
+
+      function esc(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function safeParse(str, fallback) {
+        try {
+          return str ? JSON.parse(str) : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function stageBadgeClass(stage) {
+        if (stage === 'published') return 'gw-badge gw-badge-published';
+        if (stage === 'draft') return 'gw-badge gw-badge-draft';
+        return 'gw-badge gw-badge-info';
+      }
+
+      function setStatus(msg, isError) {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.classList.toggle('error', Boolean(isError));
+      }
+
+      function setStageTab(tabName) {
+        document.querySelectorAll('#gwStageTabs [data-gw-tab]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-gw-tab') === tabName);
+        });
+        document.querySelectorAll('.gw-pane').forEach(function (p) {
+          p.hidden = p.getAttribute('data-gw-pane') !== tabName;
+        });
+        var hintEl = document.getElementById('gwStageHint');
+        if (hintEl) hintEl.textContent = STAGE_HINTS[tabName] || '';
+        if (tabName === 'draft') renderReferenceTranscript();
+      }
+
+      document.querySelectorAll('#gwStageTabs [data-gw-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setStageTab(btn.getAttribute('data-gw-tab') || 'research');
+        });
+      });
+
+      document.querySelectorAll('#gwStageFilters .gw-filter').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('#gwStageFilters .gw-filter').forEach(function (b) {
+            b.classList.remove('active');
+          });
+          btn.classList.add('active');
+          activeStageFilter = btn.getAttribute('data-stage') || 'all';
+          renderPressroomList();
+        });
+      });
+
+      function updateWordCount() {
+        var editor = document.getElementById('gwDraftEditor');
+        var wc = document.getElementById('gwWordCount');
+        if (!editor || !wc) return;
+        var words = editor.value.trim() ? editor.value.trim().split(/\s+/).length : 0;
+        wc.textContent = words + ' words';
+      }
+
+      function updateCoverPreview(url) {
+        var wrap = document.getElementById('gwCoverPreviewWrap');
+        var img = document.getElementById('gwCoverPreview');
+        if (!wrap || !img) return;
+        if (url && url.trim()) {
+          img.src = url.trim();
+          wrap.hidden = false;
+        } else {
+          img.src = '';
+          wrap.hidden = true;
+        }
+      }
+
+      function updatePublishedUI(slug, stage) {
+        var stageBadge = document.getElementById('gwActiveStage');
+        if (stageBadge) {
+          stageBadge.textContent = stage || 'idea';
+          stageBadge.className = stageBadgeClass(stage);
+        }
+
+        var liveLink = document.getElementById('gwLiveLink');
+        var banner = document.getElementById('gwPublishBanner');
+        var slugLabel = document.getElementById('gwPublishSlugLabel');
+        var bannerLink = document.getElementById('gwPublishBannerLink');
+
+        if (slug) {
+          var url = '/blog/' + encodeURIComponent(slug);
+          if (liveLink) {
+            liveLink.href = url;
+            liveLink.hidden = false;
+          }
+          if (stage === 'published' && banner) {
+            banner.hidden = false;
+            if (slugLabel) slugLabel.textContent = '/blog/' + slug;
+            if (bannerLink) bannerLink.href = url;
+          } else if (banner) {
+            banner.hidden = true;
+          }
+        } else {
+          if (liveLink) liveLink.hidden = true;
+          if (banner) banner.hidden = true;
+        }
+      }
+
+      // --- Tab 1: Editable Row Lists ---
+      function renderScopeLists() {
+        var notesEl = document.getElementById('gwNotesList');
+        if (notesEl) {
+          if (notesState.length === 0) {
+            notesEl.innerHTML = '<p class="gw-muted">No research notes yet. Click "Run Research Pass" or add one below.</p>';
+          } else {
+            notesEl.innerHTML = notesState
+              .map(function (note, i) {
+                return (
+                  '<div class="gw-list-row">' +
+                  '<input class="gw-input" value="' + esc(note) + '" data-note-idx="' + i + '" />' +
+                  '<button type="button" class="gw-btn gw-btn-secondary gw-btn-sm" data-del-note="' + i + '">X</button>' +
+                  '</div>'
+                );
+              })
+              .join('');
+
+            notesEl.querySelectorAll('[data-note-idx]').forEach(function (inp) {
+              inp.addEventListener('input', function (e) {
+                notesState[Number(inp.getAttribute('data-note-idx'))] = e.target.value;
+              });
+            });
+            notesEl.querySelectorAll('[data-del-note]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                notesState.splice(Number(btn.getAttribute('data-del-note')), 1);
+                renderScopeLists();
+              });
+            });
+          }
+        }
+
+        var qEl = document.getElementById('gwQuestionsList');
+        if (qEl) {
+          if (questionsState.length === 0) {
+            qEl.innerHTML = '<p class="gw-muted">No interview questions yet. Click "Run Research Pass" or add one below.</p>';
+          } else {
+            qEl.innerHTML = questionsState
+              .map(function (q, i) {
+                return (
+                  '<div class="gw-list-row">' +
+                  '<span class="gw-badge">' + (i + 1) + '</span>' +
+                  '<input class="gw-input" value="' + esc(q) + '" data-q-idx="' + i + '" />' +
+                  '<button type="button" class="gw-btn gw-btn-secondary gw-btn-sm" data-del-q="' + i + '">X</button>' +
+                  '</div>'
+                );
+              })
+              .join('');
+
+            qEl.querySelectorAll('[data-q-idx]').forEach(function (inp) {
+              inp.addEventListener('input', function (e) {
+                questionsState[Number(inp.getAttribute('data-q-idx'))] = e.target.value;
+              });
+            });
+            qEl.querySelectorAll('[data-del-q]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                questionsState.splice(Number(btn.getAttribute('data-del-q')), 1);
+                renderScopeLists();
+              });
+            });
+          }
+        }
+      }
+
+      document.getElementById('gwAddNoteBtn').addEventListener('click', function () {
+        var inp = document.getElementById('gwNewNoteInput');
+        if (!inp || !inp.value.trim()) return;
+        notesState.push(inp.value.trim());
+        inp.value = '';
+        renderScopeLists();
+      });
+
+      document.getElementById('gwAddQuestionBtn').addEventListener('click', function () {
+        var inp = document.getElementById('gwNewQuestionInput');
+        if (!inp || !inp.value.trim()) return;
+        questionsState.push(inp.value.trim());
+        inp.value = '';
+        renderScopeLists();
+      });
+
+      // --- Transcripts ---
+      function renderTranscript() {
+        var box = document.getElementById('gwTranscript');
+        if (!box) return;
+        if (!transcriptState || transcriptState.length === 0) {
+          box.innerHTML = '<p class="gw-muted">Click "Start Interview" above to begin the conversation.</p>';
+          return;
+        }
+        box.innerHTML = transcriptState
+          .map(function (t) {
+            return (
+              '<div class="gw-turn ' + (t.role === 'host' ? 'host' : 'user') + '">' +
+              '<div class="gw-turn-label">' + (t.role === 'host' ? 'Ghostwire Producer' : 'You') + '</div>' +
+              '<div style="white-space: pre-wrap;">' + esc(t.text) + '</div>' +
+              '</div>'
+            );
+          })
+          .join('');
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function renderReferenceTranscript() {
+        var box = document.getElementById('gwRefTranscript');
+        if (!box) return;
+        var notesHtml =
+          notesState.length > 0
+            ? '<div class="gw-turn host"><div class="gw-turn-label">Research Notes</div><ul style="margin:0; padding-left: 1.1rem;">' +
+              notesState.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+              '</ul></div>'
+            : '';
+        var turnsHtml = transcriptState
+          .map(function (t) {
+            return (
+              '<div class="gw-turn ' + (t.role === 'host' ? 'host' : 'user') + '">' +
+              '<div class="gw-turn-label">' + (t.role === 'host' ? 'Producer' : 'You') + '</div>' +
+              '<div style="white-space: pre-wrap;">' + esc(t.text) + '</div>' +
+              '</div>'
+            );
+          })
+          .join('');
+        box.innerHTML = notesHtml + (turnsHtml || '<p class="gw-muted">No interview transcript yet.</p>');
+      }
+
+      // --- Pressroom List & Navigation ---
+      function renderPressroomList() {
+        if (countEl) countEl.textContent = String(engagements.length);
+        if (!listEl) return;
+        var filtered =
+          activeStageFilter === 'all'
+            ? engagements
+            : engagements.filter(function (item) {
+                return item.stage === activeStageFilter;
+              });
+
+        listEl.innerHTML = '';
+        if (filtered.length === 0) {
+          listEl.innerHTML = '<p class="gw-muted">No engagements in this view yet. Create one above to start.</p>';
+          return;
+        }
+
+        filtered.forEach(function (item) {
+          var card = document.createElement('div');
+          card.className = 'gw-eng-card';
+          card.innerHTML =
+            '<div class="gw-between">' +
+            '<button type="button" class="gw-eng-title" data-open-id="' + esc(item.id) + '">' + esc(item.title) + '</button>' +
+            '<span class="' + stageBadgeClass(item.stage) + '">' + esc(item.stage || 'idea') + '</span>' +
+            '</div>' +
+            '<p class="gw-muted">' + esc(item.topic || '') + '</p>' +
+            (item.audience ? '<p class="gw-muted" style="font-size: 0.78rem;">Audience: ' + esc(item.audience) + '</p>' : '') +
+            '<div class="gw-row">' +
+            '<span class="gw-badge">' + esc(item.persona || 'blogger') + '</span>' +
+            '<span class="gw-badge">' + esc(item.topic_slug || 'field-notes-and-essays') + '</span>' +
+            '</div>' +
+            '<div class="gw-between" style="margin-top: auto; padding-top: 6px;">' +
+            '<button type="button" class="gw-btn gw-btn-green gw-btn-sm" data-open-id="' + esc(item.id) + '">Open Workspace -&gt;</button>' +
+            '<button type="button" class="gw-btn gw-btn-danger" data-del-id="' + esc(item.id) + '">Delete</button>' +
+            '</div>';
+
+          card.querySelectorAll('[data-open-id]').forEach(function (el) {
+            el.addEventListener('click', function () {
+              openEngagement(item, false);
+            });
+          });
+
+          var delBtn = card.querySelector('[data-del-id]');
+          if (delBtn) {
+            delBtn.addEventListener('click', async function () {
+              if (!window.confirm('Delete "' + item.title + '"?')) return;
+              await fetch('/api/admin/ghostwire/engagements?id=' + encodeURIComponent(item.id), {
+                method: 'DELETE',
+              });
+              loadEngagements('', false);
+            });
+          }
+
+          listEl.appendChild(card);
+        });
+      }
+
+      function openEngagement(item, keepTab) {
+        active = item;
+        notesState = safeParse(item.research_notes, []);
+        questionsState = safeParse(item.questions_json, []);
+        transcriptState = safeParse(item.transcript_json, []);
+
+        document.getElementById('gwActiveTitle').textContent = item.title;
+        document.getElementById('gwActiveTopic').textContent = item.topic || '';
+        var audWrap = document.getElementById('gwActiveAudienceWrap');
+        var audEl = document.getElementById('gwActiveAudience');
+        if (item.audience && item.audience.trim()) {
+          audEl.textContent = item.audience;
+          audWrap.hidden = false;
+        } else {
+          audWrap.hidden = true;
+        }
+
+        updatePublishedUI(item.published_slug, item.stage);
+        renderScopeLists();
+        renderTranscript();
+
+        document.getElementById('gwDraftPersona').value = item.persona || 'blogger';
+        document.getElementById('gwDraftEditor').value = item.latest_draft || '';
+        updateWordCount();
+
+        document.getElementById('gwCoverPrompt').value = item.cover_prompt || '';
+        document.getElementById('gwCoverUrl').value = item.cover_image || '';
+        updateCoverPreview(item.cover_image || '');
+
+        document.getElementById('gwPubTitle').value = item.title || '';
+        document.getElementById('gwPubSlug').value = item.published_slug || '';
+        document.getElementById('gwPubTopic').value = item.topic_slug || 'field-notes-and-essays';
+        document.getElementById('gwPubCategory').value = item.category || 'Field Note';
+        document.getElementById('gwPubDesc').value = '';
+
+        pressroomView.hidden = true;
+        workspaceView.hidden = false;
+
+        if (!keepTab) {
+          var initTab =
+            item.stage === 'draft' || item.stage === 'published'
+              ? 'draft'
+              : item.stage === 'interview'
+                ? 'interview'
+                : 'research';
+          setStageTab(initTab);
+        } else {
+          renderReferenceTranscript();
+        }
+      }
+
+      function showPressroom() {
+        active = null;
+        workspaceView.hidden = true;
+        pressroomView.hidden = false;
+        renderPressroomList();
+      }
+
+      document.getElementById('gwBackPressroomBtn').addEventListener('click', showPressroom);
+
+      async function loadEngagements(reopenId, keepTab) {
+        try {
+          var res = await fetch('/api/admin/ghostwire/engagements', { credentials: 'same-origin' });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Could not load engagements.', true);
+            return;
+          }
+          engagements = data.engagements || [];
+          renderPressroomList();
+          if (reopenId) {
+            var found = engagements.find(function (e) { return e.id === reopenId; });
+            if (found) openEngagement(found, keepTab);
+          }
+        } catch {
+          setStatus('Could not reach Ghostwire API.', true);
+        }
+      }
+
+      // --- Create & Delete ---
+      var newForm = document.getElementById('gwNewForm');
+      if (newForm) {
+        newForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var btn = document.getElementById('gwCreateBtn');
+          if (btn) btn.disabled = true;
+          try {
+            var res = await fetch('/api/admin/ghostwire/engagements', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                title: document.getElementById('gwNewTitle').value,
+                topic: document.getElementById('gwNewTopic').value,
+                audience: document.getElementById('gwNewAudience').value,
+                topicSlug: document.getElementById('gwNewTopicSlug').value,
+                persona: document.getElementById('gwNewPersona').value,
+                category: document.getElementById('gwNewCategory').value,
+              }),
+            });
+            var data = await res.json();
+            if (!data.ok) {
+              window.alert(data.message || 'Failed to create engagement.');
+              return;
+            }
+            newForm.reset();
+            document.getElementById('gwNewCategory').value = 'Field Note';
+            await loadEngagements(data.id, false);
+            setStatus('Engagement created. Click "Run Research Pass" to begin.', false);
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        });
+      }
+
+      document.getElementById('gwRefreshBtn').addEventListener('click', function () {
+        loadEngagements('', false);
+      });
+
+      document.getElementById('gwDeleteBtn').addEventListener('click', async function () {
+        if (!active) return;
+        if (!window.confirm('Delete this engagement? Any already-published post on /blog will remain.')) return;
+        var res = await fetch('/api/admin/ghostwire/engagements?id=' + encodeURIComponent(active.id), {
+          method: 'DELETE',
+        });
+        var data = await res.json();
+        if (!data.ok) {
+          setStatus(data.message || 'Delete failed.', true);
+          return;
+        }
+        showPressroom();
+        loadEngagements('', false);
+      });
+
+      // --- Research Pass & Save Scope ---
+      document.getElementById('gwRunResearchBtn').addEventListener('click', async function () {
+        if (!active) return;
+        var btn = document.getElementById('gwRunResearchBtn');
+        btn.disabled = true;
+        setStatus('Running live web-validated research and generating interview questions...', false);
+        try {
+          var res = await fetch('/api/admin/ghostwire/research', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: active.id, allowRemote: isRemoteEnabled() }),
+          });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Research pass failed.', true);
+            return;
+          }
+          notesState = data.research_notes || [];
+          questionsState = data.questions || [];
+          renderScopeLists();
+          updatePublishedUI(active.published_slug, data.stage || active.stage);
+          setStatus(
+            'Research complete via ' + data.provider + '. Review or edit your questions, then move to On The Record.',
+            false
+          );
+          await loadEngagements(active.id, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('gwSaveScopeBtn').addEventListener('click', async function () {
+        if (!active) return;
+        setStatus('Saving research notes and questions...', false);
+        var nextStage = active.stage === 'idea' ? 'research' : active.stage;
+        var res = await fetch('/api/admin/ghostwire/engagements', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            id: active.id,
+            research_notes: notesState.filter(Boolean),
+            questions: questionsState.filter(Boolean),
+            stage: nextStage,
+          }),
+        });
+        var data = await res.json();
+        if (!data.ok) {
+          setStatus(data.message || 'Save failed.', true);
+          return;
+        }
+        await loadEngagements(active.id, true);
+        setStatus('Scope saved. Ready to record in On The Record.', false);
+        setStageTab('interview');
+      });
+
+      // --- TTS & Interview ---
+      function speakText(text) {
+        var toggle = document.getElementById('gwSpeakToggle');
+        if (!toggle || !toggle.checked || !('speechSynthesis' in window) || !text) return;
+        window.speechSynthesis.cancel();
+        var utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1.02;
+        window.speechSynthesis.speak(utter);
+      }
+
+      document.getElementById('gwStopTtsBtn').addEventListener('click', function () {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      });
+
+      async function sendInterview(action, userText) {
+        if (!active) return;
+        var btns = ['gwStartInterviewBtn', 'gwClarifyBtn', 'gwSendAnswerBtn'];
+        btns.forEach(function (id) {
+          var b = document.getElementById(id);
+          if (b) b.disabled = true;
+        });
+        setStatus('Host is responding...', false);
+        try {
+          var res = await fetch('/api/admin/ghostwire/interview', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: active.id, action: action, userText: userText, allowRemote: isRemoteEnabled() }),
+          });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Interview turn failed.', true);
+            return;
+          }
+          transcriptState = data.transcript || transcriptState;
+          renderTranscript();
+          speakText(data.hostReply);
+          setStatus(
+            data.isClosing
+              ? 'All scoped questions covered. Add any final clarifications or move to Copy Desk.'
+              : 'Host responded via ' + data.provider + '.',
+            false
+          );
+          await loadEngagements(active.id, true);
+        } finally {
+          btns.forEach(function (id) {
+            var b = document.getElementById(id);
+            if (b) b.disabled = false;
+          });
+        }
+      }
+
+      document.getElementById('gwStartInterviewBtn').addEventListener('click', function () {
+        sendInterview('start', '');
+      });
+
+      document.getElementById('gwClarifyBtn').addEventListener('click', function () {
+        sendInterview('clarify', '');
+      });
+
+      document.getElementById('gwSendAnswerBtn').addEventListener('click', function () {
+        var inp = document.getElementById('gwAnswerInput');
+        var text = (inp.value || '').trim();
+        if (!text) return;
+        inp.value = '';
+        sendInterview('reply', text);
+      });
+
+      document.getElementById('gwGoDraftBtn').addEventListener('click', function () {
+        setStageTab('draft');
+      });
+
+      // --- Browser Whisper WebGPU/WASM Worker + MediaRecorder ---
+      function ensureWhisperWorker() {
+        if (whisperWorker) return whisperWorker;
+        whisperWorker = new Worker('/workers/whisper-worker.js', { type: 'module' });
+        whisperWorker.addEventListener('message', function (event) {
+          var msg = event.data || {};
+          if (msg.type === 'progress') {
+            if (whisperBadge) whisperBadge.textContent = 'Whisper (' + msg.device + '): ' + msg.progress + '%';
+          } else if (msg.type === 'ready') {
+            if (whisperBadge) whisperBadge.textContent = 'Whisper ready (' + msg.device + ')';
+          } else if (msg.type === 'result') {
+            var resolver = pendingTranscriptions.get(msg.id);
+            if (resolver) {
+              pendingTranscriptions.delete(msg.id);
+              resolver.resolve(msg.text);
+            }
+          } else if (msg.type === 'error') {
+            var errResolver = pendingTranscriptions.get(msg.id);
+            if (errResolver) {
+              pendingTranscriptions.delete(msg.id);
+              errResolver.reject(new Error(msg.message));
+            }
+          }
+        });
+        return whisperWorker;
+      }
+
+      async function transcribeInBrowser(blob) {
+        var worker = ensureWhisperWorker();
+        var arrayBuffer = await blob.arrayBuffer();
+        var audioCtx = new AudioContext({ sampleRate: 16000 });
+        var decoded = await audioCtx.decodeAudioData(arrayBuffer);
+        var pcm = decoded.getChannelData(0);
+        await audioCtx.close();
+
+        var reqId = crypto.randomUUID();
+        return new Promise(function (resolve, reject) {
+          pendingTranscriptions.set(reqId, { resolve: resolve, reject: reject });
+          worker.postMessage({ type: 'transcribe', id: reqId, pcm: pcm }, [pcm.buffer]);
+        });
+      }
+
+      var btnRecord = document.getElementById('gwRecordBtn');
+      var recStatus = document.getElementById('gwRecStatus');
+
+      if (btnRecord) {
+        btnRecord.addEventListener('click', async function () {
+          if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            btnRecord.classList.remove('active');
+            btnRecord.textContent = 'Start Recording Answer';
+            recStatus.textContent = 'Transcribing audio with Browser Whisper...';
+            return;
+          }
+
+          if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+            window.speechSynthesis.cancel();
+          }
+
+          try {
+            var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = function (e) {
+              if (e.data.size > 0) audioChunks.push(e.data);
+            };
+            mediaRecorder.onstop = async function () {
+              stream.getTracks().forEach(function (t) { t.stop(); });
+              var blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+              try {
+                var text = await transcribeInBrowser(blob);
+                var replyInput = document.getElementById('gwAnswerInput');
+                replyInput.value = replyInput.value ? replyInput.value.trim() + ' ' + text : text;
+                recStatus.textContent = text
+                  ? 'Transcribed! Review or click "Send Turn ->".'
+                  : 'No speech detected. Try again or type below.';
+              } catch (err) {
+                recStatus.textContent = 'Transcription error: ' + err.message;
+              }
+            };
+            mediaRecorder.start();
+            btnRecord.classList.add('active');
+            btnRecord.textContent = 'Stop & Transcribe';
+            recStatus.textContent = 'Recording... click Stop when finished speaking.';
+          } catch (err) {
+            recStatus.textContent = 'Microphone error: ' + err.message;
+          }
+        });
+      }
+
+      // --- Copy Desk, Cover Image, Publish ---
+      document.getElementById('gwDraftEditor').addEventListener('input', updateWordCount);
+
+      document.getElementById('gwCopyMdBtn').addEventListener('click', async function () {
+        await navigator.clipboard.writeText(document.getElementById('gwDraftEditor').value || '');
+        setStatus('Markdown copied to clipboard.', false);
+      });
+
+      document.getElementById('gwDownloadMdBtn').addEventListener('click', function () {
+        var text = document.getElementById('gwDraftEditor').value || '';
+        var slug = String((active && active.title) || 'draft')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = (slug || 'ghostwire-draft') + '.md';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('gwGenerateDraftBtn').addEventListener('click', async function () {
+        if (!active) return;
+        var btn = document.getElementById('gwGenerateDraftBtn');
+        btn.disabled = true;
+        var persona = document.getElementById('gwDraftPersona').value;
+        var includeSources = document.getElementById('gwIncludeSources').checked;
+        setStatus('Fact-checking transcript and drafting ' + persona + ' piece in Copy Desk...', false);
+        try {
+          var res = await fetch('/api/admin/ghostwire/draft', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id: active.id, persona: persona, includeSources: includeSources, allowRemote: isRemoteEnabled() }),
+          });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Draft generation failed.', true);
+            return;
+          }
+          document.getElementById('gwDraftEditor').value = data.draft || '';
+          updateWordCount();
+          setStatus('Draft generated via ' + data.provider + '. Verify quotes on the left, then publish to /blog.', false);
+          await loadEngagements(active.id, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('gwCoverUrl').addEventListener('input', function (e) {
+        updateCoverPreview(e.target.value);
+      });
+
+      document.getElementById('gwGenCoverBtn').addEventListener('click', async function () {
+        if (!active) return;
+        var btn = document.getElementById('gwGenCoverBtn');
+        btn.disabled = true;
+        setStatus('Generating theme-aligned cover image and saving to Pictures library...', false);
+        try {
+          var res = await fetch('/api/admin/ghostwire/cover-image', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              id: active.id,
+              prompt: document.getElementById('gwCoverPrompt').value,
+              allowRemote: isRemoteEnabled(),
+            }),
+          });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Cover image generation failed.', true);
+            return;
+          }
+          document.getElementById('gwCoverUrl').value = data.coverImage || '';
+          document.getElementById('gwCoverPrompt').value = data.prompt || '';
+          updateCoverPreview(data.coverImage || '');
+          setStatus('Cover saved to ' + data.coverImage + ' (' + data.provider + ').', false);
+          await loadEngagements(active.id, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function submitPublish(status) {
+        if (!active) return;
+        var pubBtn = document.getElementById('gwPublishBtn');
+        var saveBtn = document.getElementById('gwSaveDraftBtn');
+        pubBtn.disabled = true;
+        saveBtn.disabled = true;
+        try {
+          var res = await fetch('/api/admin/ghostwire/publish', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              id: active.id,
+              title: document.getElementById('gwPubTitle').value,
+              slug: document.getElementById('gwPubSlug').value,
+              topicSlug: document.getElementById('gwPubTopic').value,
+              category: document.getElementById('gwPubCategory').value,
+              description: document.getElementById('gwPubDesc').value,
+              coverImage: document.getElementById('gwCoverUrl').value,
+              bodyMd: document.getElementById('gwDraftEditor').value,
+              status: status,
+            }),
+          });
+          var data = await res.json();
+          if (!data.ok) {
+            setStatus(data.message || 'Publish failed.', true);
+            return;
+          }
+          setStatus(data.message || 'Saved.', false);
+          await loadEngagements(active.id, true);
+        } finally {
+          pubBtn.disabled = false;
+          saveBtn.disabled = false;
+        }
+      }
+
+      document.getElementById('gwSaveDraftBtn').addEventListener('click', function () {
+        submitPublish('draft');
+      });
+
+      document.getElementById('gwPublishBtn').addEventListener('click', function () {
+        submitPublish('published');
+      });
+
+      // --- Hardware & GPU Preflight ---
+      async function measureHardware() {
+        var banners = [document.getElementById('gwPressHwBanner'), document.getElementById('gwHwBanner')];
+        var cores = navigator.hardwareConcurrency || 0;
+        var memoryGb = navigator.deviceMemory || null;
+        var webgpu = false;
+        var gpuLabel = 'No WebGPU adapter';
+        try {
+          if ('gpu' in navigator) {
+            var adapter = await navigator.gpu.requestAdapter();
+            if (adapter) {
+              webgpu = true;
+              var info =
+                adapter.info ||
+                (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo().catch(function () { return null; }) : null);
+              gpuLabel =
+                [info && info.vendor, info && info.architecture, info && info.description].filter(Boolean).join(' ') ||
+                'WebGPU GPU';
+            }
+          }
+        } catch {
+          webgpu = false;
+        }
+
+        var tier = 'wasm-only';
+        var msg = '';
+        if (webgpu && (memoryGb === null || memoryGb >= 8) && cores >= 6) {
+          tier = 'gpu-ready';
+          msg =
+            'Local GPU Ready (' +
+            gpuLabel +
+            ' · ' +
+            cores +
+            ' threads' +
+            (memoryGb ? ' · ' + memoryGb + 'GB+ RAM' : '') +
+            ') - Full WebGPU Browser Whisper supported.';
+        } else if ((memoryGb !== null && memoryGb < 4) || (!webgpu && cores > 0 && cores <= 4)) {
+          tier = 'unsupported';
+          msg =
+            'Limited Hardware Detected (' +
+            gpuLabel +
+            ' · ' +
+            cores +
+            ' threads) - Browser Whisper may run slowly. You can type turns directly.';
+        } else {
+          tier = 'wasm-only';
+          msg =
+            'CPU / WASM Fallback (' +
+            gpuLabel +
+            ' · ' +
+            cores +
+            ' threads) - Browser Whisper will run on WASM.';
+        }
+        banners.forEach(function (banner) {
+          if (!banner) return;
+          banner.className = 'gw-hw-banner ' + tier;
+          banner.textContent = msg;
+        });
+      }
+
+      measureHardware();
+      loadEngagements('', false);
+    })();
+  </script>
+</BaseLayout>

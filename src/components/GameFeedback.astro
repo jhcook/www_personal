@@ -25,49 +25,51 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
   </summary>
 
   <div class="gf-body">
-    <p style="font-size: 0.84rem; color: var(--text-secondary);">
-      Quick rating or spot a bug? Let me know and I will tune it.
-    </p>
+    <div class="auth-gate-card" id="gfAuthGate" hidden></div>
 
-    <form class="gf-form" id="gameFeedbackForm" novalidate>
-      <div class="hp-field" aria-hidden="true">
-        <label for="gfWebsite">Website</label>
-        <input type="text" id="gfWebsite" name="website" tabindex="-1" autocomplete="off" />
-      </div>
+    <div id="gfSignedInWrap" hidden>
+      <p style="font-size: 0.84rem; color: var(--text-secondary); margin-bottom: 10px;">
+        Quick rating or spot a bug? Sending as <strong id="gfAuthorLabel" style="color: var(--text-primary);"></strong>.
+      </p>
 
-      <div class="gf-row">
-        <span class="field-label">Rating</span>
-        <div class="gf-rating-bar" id="gfRatingBar" role="radiogroup" aria-label="Game rating from 1 to 5">
-          {
-            [1, 2, 3, 4, 5].map((n) => (
-              <button
-                type="button"
-                class="gf-rate-btn"
-                data-rating={String(n)}
-                aria-label={`Rate ${n} out of 5`}
-                aria-pressed="false"
-              >
-                {n}
-              </button>
-            ))
-          }
+      <form class="gf-form" id="gameFeedbackForm" novalidate>
+        <div class="hp-field" aria-hidden="true">
+          <label for="gfWebsite">Website</label>
+          <input type="text" id="gfWebsite" name="website" tabindex="-1" autocomplete="off" />
         </div>
-      </div>
 
-      <div class="gf-row">
-        <span class="field-label">Quick Tags (Optional)</span>
-        <div class="gf-tags" id="gfTagBar">
-          {
-            TAGS.map((tag) => (
-              <button type="button" class="filter-btn gf-tag-btn" data-tag={tag} aria-pressed="false">
-                {tag}
-              </button>
-            ))
-          }
+        <div class="gf-row">
+          <span class="field-label">Rating</span>
+          <div class="gf-rating-bar" id="gfRatingBar" role="radiogroup" aria-label="Game rating from 1 to 5">
+            {
+              [1, 2, 3, 4, 5].map((n) => (
+                <button
+                  type="button"
+                  class="gf-rate-btn"
+                  data-rating={String(n)}
+                  aria-label={`Rate ${n} out of 5`}
+                  aria-pressed="false"
+                >
+                  {n}
+                </button>
+              ))
+            }
+          </div>
         </div>
-      </div>
 
-      <div class="contact-row-two">
+        <div class="gf-row">
+          <span class="field-label">Quick Tags (Optional)</span>
+          <div class="gf-tags" id="gfTagBar">
+            {
+              TAGS.map((tag) => (
+                <button type="button" class="filter-btn gf-tag-btn" data-tag={tag} aria-pressed="false">
+                  {tag}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+
         <div class="field-group">
           <label class="field-label" for="gfNote">Note (Optional)</label>
           <input
@@ -80,28 +82,16 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
           />
         </div>
 
-        <div class="field-group">
-          <label class="field-label" for="gfName">Name (Optional)</label>
-          <input
-            type="text"
-            id="gfName"
-            name="name"
-            class="chat-input"
-            placeholder="Your name"
-            maxlength="80"
-          />
+        <div id="gfTurnstile" class="turnstile-slot"></div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+          <button type="submit" class="btn btn-secondary" id="gfSubmitBtn" style="min-height: 38px; padding: 7px 14px;">
+            [ Send Feedback ]
+          </button>
+          <span class="mono" style="font-size: 0.75rem; color: var(--text-muted);" id="gfStatus"></span>
         </div>
-      </div>
-
-      <div id="gfTurnstile" class="turnstile-slot"></div>
-
-      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <button type="submit" class="btn btn-secondary" id="gfSubmitBtn" style="min-height: 38px; padding: 7px 14px;">
-          [ Send Feedback ]
-        </button>
-        <span class="mono" style="font-size: 0.75rem; color: var(--text-muted);" id="gfStatus"></span>
-      </div>
-    </form>
+      </form>
+    </div>
   </div>
 </details>
 
@@ -179,9 +169,8 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
   }
 
   .gf-body {
-    padding: 0 18px 18px;
+    padding: 14px 18px 18px;
     border-top: 1px solid var(--border);
-    padding-top: 14px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -246,19 +235,81 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
     const gameTitle = card.getAttribute('data-feedback-title') || game;
     const rateBtns = card.querySelectorAll('.gf-rate-btn');
     const tagBtns = card.querySelectorAll('.gf-tag-btn');
+    const authGate = document.getElementById('gfAuthGate');
+    const signedInWrap = document.getElementById('gfSignedInWrap');
+    const authorLabel = document.getElementById('gfAuthorLabel');
     const form = document.getElementById('gameFeedbackForm');
     const noteInput = document.getElementById('gfNote');
-    const nameInput = document.getElementById('gfName');
     const hpInput = document.getElementById('gfWebsite');
     const turnstileEl = document.getElementById('gfTurnstile');
     const submitBtn = document.getElementById('gfSubmitBtn');
     const statusEl = document.getElementById('gfStatus');
 
     card.addEventListener('toggle', function () {
-      if (card.open && window.SiteTurnstile && turnstileEl) {
+      if (card.open && window.SiteTurnstile && turnstileEl && signedInWrap && !signedInWrap.hidden) {
         window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
       }
     });
+
+    function syncAuthUI(auth) {
+      if (!authGate || !signedInWrap) return;
+      if (auth && auth.authenticated && auth.user && !auth.user.banned) {
+        authGate.hidden = true;
+        signedInWrap.hidden = false;
+        if (authorLabel) authorLabel.textContent = auth.user.name;
+        if (card.open && window.SiteTurnstile && turnstileEl) {
+          window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+        }
+        return;
+      }
+
+      signedInWrap.hidden = true;
+      authGate.hidden = false;
+      authGate.innerHTML = '';
+
+      if (auth && auth.authenticated && auth.user && auth.user.banned) {
+        authGate.classList.add('banned');
+        const copy = document.createElement('div');
+        copy.className = 'auth-gate-copy';
+        const title = document.createElement('div');
+        title.className = 'auth-gate-title';
+        title.textContent = 'Feedback is disabled for your account';
+        const desc = document.createElement('p');
+        desc.className = 'auth-gate-desc';
+        desc.textContent = auth.user.banReason
+          ? 'Reason: ' + auth.user.banReason
+          : 'Your account is currently suspended from submitting feedback.';
+        copy.appendChild(title);
+        copy.appendChild(desc);
+        authGate.appendChild(copy);
+        return;
+      }
+
+      authGate.classList.remove('banned');
+      const copy = document.createElement('div');
+      copy.className = 'auth-gate-copy';
+      const title = document.createElement('div');
+      title.className = 'auth-gate-title';
+      title.textContent = 'Sign in to leave game feedback';
+      const desc = document.createElement('p');
+      desc.className = 'auth-gate-desc';
+      desc.textContent = 'Games are always free to play. Sign in to rate or report bugs.';
+      copy.appendChild(title);
+      copy.appendChild(desc);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = '[ Sign In ]';
+      btn.addEventListener('click', function () {
+        if (window.SiteAuth) {
+          window.SiteAuth.openModal('Sign in to rate ' + gameTitle + ' or report a bug.');
+        }
+      });
+
+      authGate.appendChild(copy);
+      authGate.appendChild(btn);
+    }
 
     let selectedRating = 0;
     const selectedTags = new Set();
@@ -318,7 +369,6 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
               rating: selectedRating,
               tags: Array.from(selectedTags),
               message: noteInput ? noteInput.value.trim() : '',
-              name: nameInput ? nameInput.value.trim() : '',
               website: hpInput ? hpInput.value : '',
               turnstileToken,
             }),
@@ -332,6 +382,9 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
               card.removeAttribute('open');
             }, 1400);
           } else {
+            if (data.authRequired && window.SiteAuth) {
+              window.SiteAuth.openModal('Sign in to leave feedback.');
+            }
             statusEl.textContent = data.message || 'Could not send feedback.';
           }
         } catch {
@@ -341,6 +394,10 @@ const TAGS = ['Fun', 'Too Easy', 'Too Hard', 'Bug / Glitch', 'Idea'];
           submitBtn.disabled = false;
         }
       });
+    }
+
+    if (window.SiteAuth) {
+      window.SiteAuth.subscribe(syncAuthUI);
     }
   })();
 </script>

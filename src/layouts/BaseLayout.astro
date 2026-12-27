@@ -1,11 +1,18 @@
 ---
 import '../styles/global.css';
 import VirtualJustinDrawer from '../components/VirtualJustinDrawer.astro';
+import {
+  buildAppearanceCss,
+  buildGoogleFontsUrl,
+  DEFAULT_APPEARANCE_CONFIG,
+  getAppearanceConfig,
+  listNavTree,
+} from '../lib/cms';
 
 interface Props {
   title?: string;
   description?: string;
-  activeNav?: 'home' | 'cv' | 'blog' | 'games' | 'contact';
+  activeNav?: 'home' | 'cv' | 'blog' | 'games' | 'contact' | 'admin';
 }
 
 const {
@@ -13,28 +20,45 @@ const {
   description = 'AI systems architect, engineering leader, and open-source builder. Practical agentic LLM platforms, deterministic governance, distributed systems, CV, blog, and classic games.',
   activeNav = 'home',
 } = Astro.props;
+
+const env = ((Astro.locals as { runtime?: { env?: { DB?: D1Database } } })?.runtime?.env || {}) as {
+  DB?: D1Database;
+};
+
+const [appearance, navTree] = env.DB
+  ? await Promise.all([getAppearanceConfig(env.DB), listNavTree(env.DB)])
+  : [DEFAULT_APPEARANCE_CONFIG, []];
+
+const googleFontsUrl = buildGoogleFontsUrl(appearance);
+const appearanceCss = buildAppearanceCss(appearance);
+const faviconType = appearance.faviconUrl.endsWith('.svg') ? 'image/svg+xml' : undefined;
+const defaultScheme = appearance.defaultTheme === 'light' ? 'only light' : 'dark';
 ---
 
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme={appearance.defaultTheme} class={appearance.defaultTheme === 'light' ? 'theme-light' : ''}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" id="metaColorScheme" content="dark" />
+    <meta name="color-scheme" id="metaColorScheme" content={defaultScheme} />
     <meta name="darkreader-lock" />
     <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="icon" type={faviconType} href={appearance.faviconUrl} />
+    {
+      googleFontsUrl && (
+        <>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link href={googleFontsUrl} rel="stylesheet" />
+        </>
+      )
+    }
     <title>{title}</title>
-    <script is:inline>
+    <style is:inline set:html={appearanceCss}></style>
+    <script is:inline define:vars={{ defaultTheme: appearance.defaultTheme }}>
       (function () {
         try {
-          var saved = localStorage.getItem('jhcook-theme');
+          var saved = localStorage.getItem('jhcook-theme') || defaultTheme;
           if (saved === 'light' || saved === 'dark') {
             var scheme = saved === 'light' ? 'only light' : 'dark';
             document.documentElement.setAttribute('data-theme', saved);
@@ -52,21 +76,42 @@ const {
       <div class="container topbar-inner">
         <a href="/" class="brand">
           <span class="brand-dot" aria-hidden="true"></span>
-          <span>justin cook</span>
+          <span>{appearance.brandName}</span>
         </a>
 
-        <nav class="nav-links" aria-label="Primary">
+        <nav class="nav-links" id="primaryNavLinks" aria-label="Primary" data-ssr-nav={navTree.length > 0 ? '1' : '0'}>
           <a href="/" class={activeNav === 'home' ? 'active' : ''}>Home</a>
           <a href="/cv" class={activeNav === 'cv' ? 'active' : ''}>CV</a>
           <a href="/blog" class={activeNav === 'blog' ? 'active' : ''}>Blog</a>
           <a href="/games" class={activeNav === 'games' ? 'active' : ''}>Games</a>
           <a href="/contact" class={activeNav === 'contact' ? 'active' : ''}>Contact</a>
+          {
+            navTree.map((node) =>
+              node.children.length > 0 ? (
+                <div class="nav-dropdown">
+                  <a href={`/${node.slug}`} class="nav-dropdown-trigger">
+                    {node.label}
+                  </a>
+                  <div class="nav-dropdown-menu">
+                    {node.children.map((child) => (
+                      <a href={`/${child.slug}`}>{child.label}</a>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <a href={`/${node.slug}`}>{node.label}</a>
+              )
+            )
+          }
         </nav>
 
         <div class="nav-actions">
           <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Toggle color theme">
             Light / Dark
           </button>
+          <div class="auth-nav-slot" id="authNavSlot">
+            <button type="button" class="auth-nav-btn" id="navSignInBtn">Sign In</button>
+          </div>
           <button type="button" class="nav-cta" id="navAskBtn">[ Ask Virtual Justin ]</button>
           <button
             type="button"
@@ -90,6 +135,21 @@ const {
         <a href="/blog">Blog</a>
         <a href="/games">Games</a>
         <a href="/contact">Contact</a>
+        <div id="mobileCustomNav" style="display: contents;">
+          {
+            navTree.map((node) => (
+              <>
+                <a href={`/${node.slug}`}>{node.label}</a>
+                {node.children.map((child) => (
+                  <a href={`/${child.slug}`} style="padding-left: 24px; opacity: 0.85;">
+                    {node.label} &gt; {child.label}
+                  </a>
+                ))}
+              </>
+            ))
+          }
+        </div>
+        <div class="mobile-auth-slot" id="mobileAuthSlot"></div>
       </div>
     </header>
 
@@ -98,7 +158,7 @@ const {
     <footer class="site-footer">
       <div class="container footer-inner">
         <div class="footer-left">
-          <span>JUSTIN COOK · SYDNEY, NSW</span>
+          <span>{appearance.footerLeft}</span>
           <a
             href="https://u24.gov.ua/"
             target="_blank"
@@ -110,12 +170,419 @@ const {
             <span>STAND WITH UKRAINE</span>
           </a>
         </div>
-        <span>NO ADS · NO TRACKERS</span>
+        <span>{appearance.footerRight}</span>
       </div>
     </footer>
 
+    <!-- Sign In Modal -->
+    <div class="auth-modal-backdrop" id="authModalBackdrop" aria-hidden="true"></div>
+    <div
+      class="auth-modal"
+      id="authModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="authModalTitle"
+      aria-hidden="true"
+    >
+      <div class="auth-modal-header">
+        <div>
+          <div class="auth-modal-title" id="authModalTitle">Sign In</div>
+          <p class="auth-modal-sub" id="authModalSub">
+            Sign in with an existing account to comment, leave feedback, chat with Virtual Justin, or send a note.
+          </p>
+        </div>
+        <button type="button" class="icon-btn" id="closeAuthModalBtn" aria-label="Close sign in dialog">ESC</button>
+      </div>
+
+      <div class="auth-provider-list" id="authProviderList">
+        <a class="auth-provider-btn" data-provider="google" href="/api/auth/login?provider=google" hidden>
+          <span class="auth-provider-name">Continue with Google</span>
+          <span class="auth-provider-tag mono">OIDC</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="github" href="/api/auth/login?provider=github" hidden>
+          <span class="auth-provider-name">Continue with GitHub</span>
+          <span class="auth-provider-tag mono">OAuth</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="linkedin" href="/api/auth/login?provider=linkedin" hidden>
+          <span class="auth-provider-name">Continue with LinkedIn</span>
+          <span class="auth-provider-tag mono">OIDC</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="discord" href="/api/auth/login?provider=discord" hidden>
+          <span class="auth-provider-name">Continue with Discord</span>
+          <span class="auth-provider-tag mono">OAuth</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="facebook" href="/api/auth/login?provider=facebook" hidden>
+          <span class="auth-provider-name">Continue with Facebook</span>
+          <span class="auth-provider-tag mono">OAuth</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="microsoft" href="/api/auth/login?provider=microsoft" hidden>
+          <span class="auth-provider-name">Continue with Microsoft</span>
+          <span class="auth-provider-tag mono">OIDC</span>
+        </a>
+        <a class="auth-provider-btn" data-provider="apple" href="/api/auth/login?provider=apple" hidden>
+          <span class="auth-provider-name">Continue with Apple</span>
+          <span class="auth-provider-tag mono">OIDC</span>
+        </a>
+      </div>
+
+      <form class="magic-link-form" id="magicLinkForm" hidden>
+        <div class="mono" style="font-size: 0.72rem; color: var(--text-muted);">OR SIGN IN WITH EMAIL (NO PASSWORD)</div>
+        <div style="display: flex; gap: 8px;">
+          <input type="email" id="mlEmail" class="chat-input" autocomplete="email" placeholder="you@example.com" required style="flex: 1;" />
+          <button type="submit" class="btn btn-primary" id="mlSubmitBtn" style="white-space: nowrap;">Send Link</button>
+        </div>
+        <div id="mlTurnstile"></div>
+        <div id="mlStatus" class="auth-modal-note" style="display: none;"></div>
+      </form>
+
+      <p class="auth-modal-note" id="authModalNote">
+        No passwords stored here. Your account is only used to verify your identity and keep discussions clean.
+      </p>
+
+      <details class="breakglass-box" id="breakGlassBox" hidden>
+        <summary class="mono">Break-Glass Admin Login</summary>
+        <form class="breakglass-form" id="breakGlassForm">
+          <input type="text" id="bgUsername" class="chat-input" autocomplete="username" placeholder="Admin username" required />
+          <input type="password" id="bgPassword" class="chat-input" autocomplete="current-password" placeholder="Break-glass password" required />
+          <div id="bgTurnstile"></div>
+          <div id="bgStatus" class="auth-modal-note" style="color: var(--accent-warm); display: none;"></div>
+          <button type="submit" class="btn btn-secondary" id="bgSubmitBtn">[ Break-Glass Sign In ]</button>
+        </form>
+      </details>
+    </div>
+
     <VirtualJustinDrawer />
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <style is:global>
+      .cms-inline-img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border);
+        margin: 18px 0;
+      }
+
+      .nav-dropdown {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .nav-dropdown-menu {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        min-width: 170px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 6px;
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+        z-index: 200;
+      }
+
+      .nav-dropdown:hover .nav-dropdown-menu,
+      .nav-dropdown:focus-within .nav-dropdown-menu {
+        display: flex;
+      }
+
+      .nav-dropdown-menu a {
+        padding: 7px 10px;
+        border-radius: var(--radius-sm);
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+
+      .nav-dropdown-menu a:hover {
+        background: var(--accent-dim);
+        color: var(--accent);
+      }
+
+      .auth-nav-slot {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .auth-nav-btn {
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        padding: 6px 10px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        cursor: pointer;
+        white-space: nowrap;
+        text-decoration: none;
+        transition: border-color var(--transition), color var(--transition), background var(--transition);
+      }
+
+      .auth-nav-btn:hover {
+        border-color: var(--accent-border);
+        color: var(--accent);
+      }
+
+      .auth-nav-btn.studio-link {
+        border-color: var(--accent-warm-border);
+        color: var(--accent-warm);
+        background: var(--accent-warm-dim);
+      }
+
+      .auth-user-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--text-secondary);
+        padding: 5px 9px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg-surface);
+        max-width: 150px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .auth-role-badge {
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--accent-border);
+        background: var(--accent-dim);
+        color: var(--accent);
+        letter-spacing: 0.04em;
+      }
+
+      .auth-role-badge.role-admin,
+      .auth-role-badge.role-publisher {
+        border-color: var(--accent-warm-border);
+        background: var(--accent-warm-dim);
+        color: var(--accent-warm);
+      }
+
+      .mobile-auth-slot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+      }
+
+      .auth-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 8, 15, 0.72);
+        backdrop-filter: blur(4px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+        z-index: 900;
+      }
+
+      .auth-modal-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .auth-modal {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -48%) scale(0.98);
+        width: min(440px, calc(100vw - 32px));
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 22px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease, transform 180ms ease;
+        z-index: 910;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .auth-modal.open {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%, -50%) scale(1);
+      }
+
+      .auth-modal-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .auth-modal-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .auth-modal-sub {
+        font-size: 0.86rem;
+        color: var(--text-secondary);
+        line-height: 1.5;
+        margin: 6px 0 0;
+      }
+
+      .auth-provider-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .auth-provider-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        color: var(--text-primary);
+        font-weight: 600;
+        font-size: 0.92rem;
+        text-decoration: none;
+        transition: border-color var(--transition), transform var(--transition), background var(--transition);
+      }
+
+      .auth-provider-btn:hover:not(.disabled) {
+        border-color: var(--accent);
+        background: var(--accent-dim);
+        transform: translateY(-1px);
+      }
+
+      .auth-provider-btn.disabled {
+        opacity: 0.48;
+        cursor: not-allowed;
+        pointer-events: none;
+      }
+
+      .auth-provider-tag {
+        font-size: 0.72rem;
+        color: var(--text-muted);
+      }
+
+      .auth-modal-note {
+        font-size: 0.78rem;
+        color: var(--text-muted);
+        line-height: 1.5;
+        margin: 0;
+      }
+
+      .breakglass-box {
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+      }
+
+      .breakglass-box summary {
+        font-size: 0.74rem;
+        color: var(--text-muted);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .breakglass-box summary:hover {
+        color: var(--accent-warm);
+      }
+
+      .breakglass-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .magic-link-form {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
+      }
+
+      .auth-provider-btn[hidden],
+      .magic-link-form[hidden] {
+        display: none;
+      }
+
+      .auth-gate-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+
+      .auth-gate-card.banned {
+        border-color: var(--accent-warm-border);
+        background: var(--accent-warm-dim);
+      }
+
+      .auth-gate-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-width: 520px;
+      }
+
+      .auth-gate-title {
+        font-weight: 600;
+        font-size: 0.94rem;
+        color: var(--text-primary);
+      }
+
+      .auth-gate-desc {
+        font-size: 0.84rem;
+        color: var(--text-secondary);
+        margin: 0;
+      }
+
+      .drawer-auth-gate {
+        margin: 0 16px 12px;
+        padding: 12px 14px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .drawer-auth-gate.banned {
+        border-color: var(--accent-warm-border);
+        background: var(--accent-warm-dim);
+      }
+
+      @media (max-width: 820px) {
+        .auth-nav-slot {
+          display: none;
+        }
+      }
+    </style>
 
     <script is:inline>
       (function () {
@@ -124,20 +591,83 @@ const {
         const themeToggleBtn = document.getElementById('themeToggleBtn');
         const mobileMenuBtn = document.getElementById('mobileMenuBtn');
         const mobileNav = document.getElementById('mobileNav');
+        const primaryNavLinks = document.getElementById('primaryNavLinks');
+        const mobileCustomNav = document.getElementById('mobileCustomNav');
         const drawerBackdrop = document.getElementById('drawerBackdrop');
         const chatDrawer = document.getElementById('chatDrawer');
         const chatMessages = document.getElementById('chatMessages');
         const chatForm = document.getElementById('chatForm');
         const chatInput = document.getElementById('chatInput');
         const chatSendBtn = document.getElementById('chatSendBtn');
+        const chatAuthGate = document.getElementById('chatAuthGate');
         const closeDrawerBtn = document.getElementById('closeDrawerBtn');
         const clearChatBtn = document.getElementById('clearChatBtn');
         const promptChips = document.querySelectorAll('.prompt-chip');
         const chatTurnstileEl = document.getElementById('chatTurnstile');
         const toastEl = document.getElementById('toast');
 
+        const authNavSlot = document.getElementById('authNavSlot');
+        const mobileAuthSlot = document.getElementById('mobileAuthSlot');
+        const authModalBackdrop = document.getElementById('authModalBackdrop');
+        const authModal = document.getElementById('authModal');
+        const authModalSub = document.getElementById('authModalSub');
+        const authModalNote = document.getElementById('authModalNote');
+        const authProviderList = document.getElementById('authProviderList');
+        const closeAuthModalBtn = document.getElementById('closeAuthModalBtn');
+
         let isProcessing = false;
         let toastTimer = null;
+
+        // Hydrate custom nav items on prerendered pages (like static arcade games)
+        if (primaryNavLinks && primaryNavLinks.getAttribute('data-ssr-nav') === '0') {
+          fetch('/api/nav')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              if (!data.ok || !Array.isArray(data.items) || data.items.length === 0) return;
+              data.items.forEach(function (node) {
+                if (node.children && node.children.length > 0) {
+                  const wrap = document.createElement('div');
+                  wrap.className = 'nav-dropdown';
+                  const a = document.createElement('a');
+                  a.href = '/' + node.slug;
+                  a.className = 'nav-dropdown-trigger';
+                  a.textContent = node.label;
+                  const menu = document.createElement('div');
+                  menu.className = 'nav-dropdown-menu';
+                  node.children.forEach(function (c) {
+                    const ca = document.createElement('a');
+                    ca.href = '/' + c.slug;
+                    ca.textContent = c.label;
+                    menu.appendChild(ca);
+                  });
+                  wrap.appendChild(a);
+                  wrap.appendChild(menu);
+                  primaryNavLinks.appendChild(wrap);
+                } else {
+                  const a = document.createElement('a');
+                  a.href = '/' + node.slug;
+                  a.textContent = node.label;
+                  primaryNavLinks.appendChild(a);
+                }
+
+                if (mobileCustomNav) {
+                  const ma = document.createElement('a');
+                  ma.href = '/' + node.slug;
+                  ma.textContent = node.label;
+                  mobileCustomNav.appendChild(ma);
+                  (node.children || []).forEach(function (c) {
+                    const mca = document.createElement('a');
+                    mca.href = '/' + c.slug;
+                    mca.style.paddingLeft = '24px';
+                    mca.style.opacity = '0.85';
+                    mca.textContent = node.label + ' > ' + c.label;
+                    mobileCustomNav.appendChild(mca);
+                  });
+                }
+              });
+            })
+            .catch(function () {});
+        }
 
         // Shared Cloudflare Turnstile loader & explicit widget manager
         window.SiteTurnstile = (function () {
@@ -236,8 +766,359 @@ const {
           clearTimeout(toastTimer);
           toastTimer = setTimeout(function () {
             toastEl.classList.remove('show');
-          }, 2400);
+          }, 2800);
         };
+
+        const breakGlassBox = document.getElementById('breakGlassBox');
+        const breakGlassForm = document.getElementById('breakGlassForm');
+        const bgUsername = document.getElementById('bgUsername');
+        const bgPassword = document.getElementById('bgPassword');
+        const bgTurnstile = document.getElementById('bgTurnstile');
+        const bgStatus = document.getElementById('bgStatus');
+        const bgSubmitBtn = document.getElementById('bgSubmitBtn');
+        const magicLinkForm = document.getElementById('magicLinkForm');
+        const mlEmail = document.getElementById('mlEmail');
+        const mlTurnstile = document.getElementById('mlTurnstile');
+        const mlStatus = document.getElementById('mlStatus');
+        const mlSubmitBtn = document.getElementById('mlSubmitBtn');
+
+        // Shared SiteAuth state manager
+        window.SiteAuth = (function () {
+          let state = {
+            loaded: false,
+            authenticated: false,
+            authConfigured: false,
+            breakGlassEnabled: false,
+            magicLinkEnabled: false,
+            providers: [],
+            user: null,
+          };
+          const listeners = [];
+
+          function notify() {
+            listeners.forEach(function (fn) {
+              try { fn(state); } catch {}
+            });
+          }
+
+          function updateProviderButtons() {
+            if (!authProviderList) return;
+            const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
+            const providerMap = {};
+            (state.providers || []).forEach(function (p) {
+              providerMap[p.id] = p;
+            });
+
+            let enabledCount = 0;
+            authProviderList.querySelectorAll('[data-provider]').forEach(function (link) {
+              const id = link.getAttribute('data-provider') || '';
+              const info = providerMap[id];
+              const enabled = Boolean(state.authConfigured && info && info.enabled);
+              link.setAttribute('href', '/api/auth/login?provider=' + encodeURIComponent(id) + '&returnTo=' + returnTo);
+              link.hidden = !enabled;
+              if (enabled) enabledCount++;
+            });
+
+            if (magicLinkForm) {
+              magicLinkForm.hidden = !state.magicLinkEnabled;
+            }
+
+            if (breakGlassBox) {
+              breakGlassBox.hidden = !state.breakGlassEnabled;
+            }
+
+            if (authModalNote) {
+              authModalNote.textContent =
+                enabledCount > 0 || state.magicLinkEnabled
+                  ? 'No passwords stored here. Your account is only used to verify your identity and keep discussions clean.'
+                  : state.breakGlassEnabled
+                    ? 'OAuth providers are not connected yet. Use Break-Glass Admin Login below if you are the site owner.'
+                    : 'Sign-in providers are not connected on this deployment yet. Check back shortly.';
+            }
+          }
+
+          function renderNavAuth() {
+            const containers = [authNavSlot, mobileAuthSlot].filter(Boolean);
+            containers.forEach(function (container) {
+              container.innerHTML = '';
+              if (state.authenticated && state.user) {
+                const pill = document.createElement('span');
+                pill.className = 'auth-user-pill';
+                pill.title = state.user.email || state.user.name;
+                pill.textContent = state.user.name;
+                container.appendChild(pill);
+
+                if (state.user.permissions && state.user.permissions.canAccessStudio) {
+                  const studioLink = document.createElement('a');
+                  studioLink.className = 'auth-nav-btn studio-link';
+                  studioLink.href = '/admin';
+                  studioLink.textContent =
+                    state.user.role === 'admin'
+                      ? 'Admin'
+                      : state.user.role === 'publisher'
+                        ? 'Studio'
+                        : state.user.role === 'moderator'
+                          ? 'Moderate'
+                          : 'My Pages';
+                  container.appendChild(studioLink);
+                }
+
+                const outBtn = document.createElement('button');
+                outBtn.type = 'button';
+                outBtn.className = 'auth-nav-btn';
+                outBtn.textContent = 'Sign Out';
+                outBtn.addEventListener('click', function () {
+                  logout();
+                });
+                container.appendChild(outBtn);
+              } else {
+                const inBtn = document.createElement('button');
+                inBtn.type = 'button';
+                inBtn.className = 'auth-nav-btn';
+                inBtn.textContent = 'Sign In';
+                inBtn.addEventListener('click', function () {
+                  openModal();
+                });
+                container.appendChild(inBtn);
+              }
+            });
+          }
+
+          function syncChatAuthGate() {
+            if (!chatAuthGate) return;
+            if (!state.loaded) return;
+            if (state.authenticated && state.user && !state.user.banned) {
+              chatAuthGate.hidden = true;
+              chatAuthGate.classList.remove('banned');
+              if (chatInput) chatInput.disabled = false;
+              if (chatSendBtn) chatSendBtn.disabled = false;
+              return;
+            }
+            chatAuthGate.hidden = false;
+            chatAuthGate.innerHTML = '';
+            if (state.authenticated && state.user && state.user.banned) {
+              chatAuthGate.classList.add('banned');
+              const msg = document.createElement('span');
+              msg.style.fontSize = '0.82rem';
+              msg.style.color = 'var(--accent-warm)';
+              msg.textContent = state.user.banReason
+                ? 'Account suspended: ' + state.user.banReason
+                : 'Your account is currently suspended from chatting.';
+              chatAuthGate.appendChild(msg);
+            } else {
+              chatAuthGate.classList.remove('banned');
+              const msg = document.createElement('span');
+              msg.style.fontSize = '0.82rem';
+              msg.style.color = 'var(--text-secondary)';
+              msg.textContent = 'Sign in to chat with Virtual Justin.';
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'btn btn-primary';
+              btn.style.padding = '6px 12px';
+              btn.style.fontSize = '0.78rem';
+              btn.textContent = 'Sign In';
+              btn.addEventListener('click', function () {
+                openModal('Sign in to ask Virtual Justin questions about my work and projects.');
+              });
+              chatAuthGate.appendChild(msg);
+              chatAuthGate.appendChild(btn);
+            }
+            if (chatInput) chatInput.disabled = true;
+            if (chatSendBtn) chatSendBtn.disabled = true;
+          }
+
+          function openModal(reason) {
+            if (authModalSub) {
+              authModalSub.textContent =
+                reason ||
+                'Sign in with an existing account to comment, leave feedback, chat with Virtual Justin, or send a note.';
+            }
+            updateProviderButtons();
+            if (authModalBackdrop) {
+              authModalBackdrop.classList.add('open');
+              authModalBackdrop.setAttribute('aria-hidden', 'false');
+            }
+            if (authModal) {
+              authModal.classList.add('open');
+              authModal.setAttribute('aria-hidden', 'false');
+            }
+          }
+
+          function closeModal() {
+            if (authModalBackdrop) {
+              authModalBackdrop.classList.remove('open');
+              authModalBackdrop.setAttribute('aria-hidden', 'true');
+            }
+            if (authModal) {
+              authModal.classList.remove('open');
+              authModal.setAttribute('aria-hidden', 'true');
+            }
+          }
+
+          async function refresh() {
+            try {
+              const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+              const data = await res.json();
+              state = {
+                loaded: true,
+                authenticated: Boolean(data.authenticated && data.user),
+                authConfigured: Boolean(data.authConfigured),
+                breakGlassEnabled: Boolean(data.breakGlassEnabled),
+                magicLinkEnabled: Boolean(data.magicLinkEnabled),
+                providers: Array.isArray(data.providers) ? data.providers : [],
+                user: data.user || null,
+              };
+            } catch {
+              state = {
+                loaded: true,
+                authenticated: false,
+                authConfigured: false,
+                breakGlassEnabled: false,
+                magicLinkEnabled: false,
+                providers: [],
+                user: null,
+              };
+            }
+            renderNavAuth();
+            updateProviderButtons();
+            syncChatAuthGate();
+            notify();
+            return state;
+          }
+
+          async function logout() {
+            try {
+              await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+            } catch {}
+            await refresh();
+            window.showSiteToast('Signed out');
+            if (window.location.pathname === '/admin') {
+              window.location.href = '/';
+            }
+          }
+
+          function subscribe(fn) {
+            listeners.push(fn);
+            if (state.loaded) {
+              try { fn(state); } catch {}
+            }
+          }
+
+          if (closeAuthModalBtn) closeAuthModalBtn.addEventListener('click', closeModal);
+          if (authModalBackdrop) authModalBackdrop.addEventListener('click', closeModal);
+
+          if (magicLinkForm) {
+            magicLinkForm.addEventListener('submit', async function (e) {
+              e.preventDefault();
+              if (mlStatus) mlStatus.style.display = 'none';
+              if (mlSubmitBtn) mlSubmitBtn.disabled = true;
+              try {
+                const turnstileToken = window.SiteTurnstile
+                  ? await window.SiteTurnstile.getToken(mlTurnstile, { appearance: 'interaction-only' })
+                  : '';
+                const res = await fetch('/api/auth/magic-link', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({
+                    email: mlEmail ? mlEmail.value : '',
+                    returnTo: window.location.pathname + window.location.search,
+                    turnstileToken: turnstileToken,
+                  }),
+                });
+                const data = await res.json();
+                if (mlStatus) {
+                  mlStatus.textContent = data.message || (data.ok ? 'Check your inbox.' : 'Could not send link.');
+                  mlStatus.style.color = data.ok ? 'var(--gate-pass)' : 'var(--accent-warm)';
+                  mlStatus.style.display = 'block';
+                }
+                if (data.ok && mlEmail) mlEmail.value = '';
+              } catch {
+                if (mlStatus) {
+                  mlStatus.textContent = 'Could not reach sign-in email service.';
+                  mlStatus.style.color = 'var(--accent-warm)';
+                  mlStatus.style.display = 'block';
+                }
+              } finally {
+                if (window.SiteTurnstile) window.SiteTurnstile.reset(mlTurnstile);
+                if (mlSubmitBtn) mlSubmitBtn.disabled = false;
+              }
+            });
+          }
+
+          if (breakGlassForm) {
+            breakGlassForm.addEventListener('submit', async function (e) {
+              e.preventDefault();
+              if (bgStatus) bgStatus.style.display = 'none';
+              if (bgSubmitBtn) bgSubmitBtn.disabled = true;
+              try {
+                const turnstileToken = window.SiteTurnstile
+                  ? await window.SiteTurnstile.getToken(bgTurnstile, { appearance: 'interaction-only' })
+                  : '';
+                const res = await fetch('/api/auth/breakglass', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({
+                    username: bgUsername ? bgUsername.value : '',
+                    password: bgPassword ? bgPassword.value : '',
+                    turnstileToken: turnstileToken,
+                  }),
+                });
+                const data = await res.json();
+                if (!data.ok) {
+                  if (bgStatus) {
+                    bgStatus.textContent = data.message || 'Sign-in failed.';
+                    bgStatus.style.display = 'block';
+                  }
+                  return;
+                }
+                if (bgPassword) bgPassword.value = '';
+                closeModal();
+                await refresh();
+                window.showSiteToast('Signed in via break-glass admin');
+                if (window.location.pathname === '/admin') {
+                  window.location.reload();
+                }
+              } catch {
+                if (bgStatus) {
+                  bgStatus.textContent = 'Could not reach break-glass login endpoint.';
+                  bgStatus.style.display = 'block';
+                }
+              } finally {
+                if (window.SiteTurnstile) window.SiteTurnstile.reset(bgTurnstile);
+                if (bgSubmitBtn) bgSubmitBtn.disabled = false;
+              }
+            });
+          }
+
+          const ready = refresh();
+
+          return {
+            ready: ready,
+            getState: function () { return state; },
+            subscribe: subscribe,
+            refresh: refresh,
+            openModal: openModal,
+            closeModal: closeModal,
+            logout: logout,
+          };
+        })();
+
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const authErr = params.get('auth_error');
+          if (authErr) {
+            const messages = {
+              cancelled: 'Sign-in was cancelled.',
+              invalid_state: 'Sign-in session expired. Please try again.',
+              provider_unavailable: 'That sign-in provider is not available right now.',
+              sign_in_failed: 'Could not complete sign-in. Please try again.',
+            };
+            window.showSiteToast(messages[authErr] || 'Sign-in could not be completed.');
+            params.delete('auth_error');
+            const nextUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+            window.history.replaceState({}, '', nextUrl);
+          }
+        } catch {}
 
         function applyTheme(theme) {
           var next = theme === 'light' ? 'light' : 'dark';
@@ -345,6 +1226,24 @@ const {
           const trimmed = rawText.trim();
           if (!trimmed || isProcessing) return;
 
+          const authState = window.SiteAuth ? window.SiteAuth.getState() : null;
+          if (!authState || !authState.authenticated) {
+            if (window.SiteAuth) {
+              window.SiteAuth.openModal('Sign in to chat with Virtual Justin.');
+            }
+            return;
+          }
+          if (authState.user && authState.user.banned) {
+            appendAssistantMessage(
+              false,
+              '[GATE: BLOCK | Account Suspended]',
+              authState.user.banReason
+                ? 'Your account is currently suspended: ' + authState.user.banReason
+                : 'Your account is currently suspended from chatting.'
+            );
+            return;
+          }
+
           isProcessing = true;
           if (chatSendBtn) chatSendBtn.disabled = true;
           if (chatInput) chatInput.value = '';
@@ -363,6 +1262,9 @@ const {
             });
             const data = await response.json();
             if (checkingEl && checkingEl.parentNode) checkingEl.parentNode.removeChild(checkingEl);
+            if (data.authRequired && window.SiteAuth) {
+              window.SiteAuth.openModal('Sign in to chat with Virtual Justin.');
+            }
             appendAssistantMessage(
               data.gate === 'PASS',
               data.statusLabel,
@@ -397,7 +1299,7 @@ const {
           }
           if (prefillPrompt) {
             sendUserMessage(prefillPrompt);
-          } else if (chatInput) {
+          } else if (chatInput && !chatInput.disabled) {
             setTimeout(function () {
               chatInput.focus();
             }, 200);
@@ -456,8 +1358,12 @@ const {
         }
 
         document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && chatDrawer && chatDrawer.classList.contains('open')) {
-            closeDrawer();
+          if (e.key === 'Escape') {
+            if (authModal && authModal.classList.contains('open') && window.SiteAuth) {
+              window.SiteAuth.closeModal();
+            } else if (chatDrawer && chatDrawer.classList.contains('open')) {
+              closeDrawer();
+            }
           }
         });
 

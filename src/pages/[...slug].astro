@@ -1,0 +1,239 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BlogComments from '../components/BlogComments.astro';
+import { canPublish, getAuthUser, isAdmin, type AuthEnv } from '../lib/auth';
+import {
+  getPageBySlug,
+  listChildPages,
+  normalizePagePath,
+  parseGallery,
+  type PageRecord,
+} from '../lib/cms';
+import { listPostsForPage } from '../lib/db';
+import { renderMarkdown } from '../lib/markdown';
+
+export const prerender = false;
+
+const rawSlug = Astro.params.slug || '';
+const slug = normalizePagePath(rawSlug);
+const env = ((Astro.locals as { runtime?: { env?: AuthEnv } })?.runtime?.env || {}) as AuthEnv;
+
+const page = slug ? await getPageBySlug(env.DB, slug) : null;
+let visiblePage: PageRecord | null = null;
+let canEditThisPage = false;
+
+if (page) {
+  const viewer = await getAuthUser(Astro.request, env);
+  canEditThisPage = Boolean(
+    viewer &&
+      !viewer.banned &&
+      (isAdmin(viewer.role) || canPublish(viewer.role) || page.owner_id === viewer.id)
+  );
+  if (page.status === 'published' || canEditThisPage) {
+    visiblePage = page;
+  }
+}
+
+if (!visiblePage) {
+  Astro.response.status = 404;
+}
+
+const [children, pagePosts, parentPage] = visiblePage
+  ? await Promise.all([
+      listChildPages(env.DB, visiblePage.slug, canEditThisPage),
+      listPostsForPage(env.DB, visiblePage.slug),
+      visiblePage.parent_slug ? getPageBySlug(env.DB, visiblePage.parent_slug) : Promise.resolve(null),
+    ])
+  : [[], [], null];
+
+const bodyHtml = visiblePage ? renderMarkdown(visiblePage.body_md) : '';
+const gallery = visiblePage ? parseGallery(visiblePage.gallery_json) : [];
+const commentKey = visiblePage ? `page-${visiblePage.slug.replace(/\//g, '-')}` : '';
+---
+
+<BaseLayout
+  title={visiblePage ? `${visiblePage.title} | Justin Cook` : 'Page Not Found | Justin Cook'}
+  description={visiblePage ? visiblePage.description || visiblePage.title : 'Page not found.'}
+>
+  <main class="container">
+    {
+      visiblePage ? (
+        <article class="article-shell">
+          <nav class="cms-breadcrumbs mono" aria-label="Breadcrumb">
+            <a href="/">Home</a>
+            {parentPage && (
+              <>
+                <span>/</span>
+                <a href={`/${parentPage.slug}`}>{parentPage.title}</a>
+              </>
+            )}
+            <span>/</span>
+            <span>{visiblePage.title}</span>
+          </nav>
+
+          <header style="margin-bottom: 24px;">
+            <div class="note-meta" style="margin-bottom: 10px;">
+              {visiblePage.owner_name && <span>Owner: {visiblePage.owner_name}</span>}
+              {visiblePage.status === 'draft' && <span class="auth-role-badge role-publisher">Draft Preview</span>}
+              {canEditThisPage && (
+                <a href={`/admin?tab=pages&edit=${encodeURIComponent(visiblePage.slug)}`} style="color: var(--accent);">
+                  Edit in Dashboard -&gt;
+                </a>
+              )}
+            </div>
+            <h1 style="margin-bottom: 10px;">{visiblePage.title}</h1>
+            {visiblePage.description && (
+              <p style="font-size: 1.05rem; color: var(--text-secondary);">{visiblePage.description}</p>
+            )}
+          </header>
+
+          {visiblePage.cover_image && (
+            <img src={visiblePage.cover_image} alt={visiblePage.title} class="article-cover" loading="eager" />
+          )}
+
+          {bodyHtml && (
+            <div class="article-prose">
+              <div set:html={bodyHtml} />
+            </div>
+          )}
+
+          {gallery.length > 0 && (
+            <section style="margin-top: 32px;">
+              <div class="section-header" style="margin-bottom: 16px;">
+                <div class="section-title-wrap">
+                  <span class="section-index">GALLERY //</span>
+                  <h2 style="font-size: 1.25rem;">Pictures</h2>
+                </div>
+              </div>
+              <div class="cms-gallery-grid">
+                {gallery.map((item) => (
+                  <figure class="cms-gallery-item">
+                    <img src={item.url} alt={item.caption || visiblePage.title} loading="lazy" />
+                    {item.caption && <figcaption>{item.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {children.length > 0 && (
+            <section style="margin-top: 36px;">
+              <div class="section-header" style="margin-bottom: 16px;">
+                <div class="section-title-wrap">
+                  <span class="section-index">SUBPAGES //</span>
+                  <h2 style="font-size: 1.25rem;">Inside {visiblePage.title}</h2>
+                </div>
+              </div>
+              <div class="blog-grid">
+                {children.map((child) => (
+                  <a href={`/${child.slug}`} class="blog-card">
+                    {child.cover_image && (
+                      <img src={child.cover_image} alt={child.title} class="blog-card-img" loading="lazy" />
+                    )}
+                    <div class="blog-card-body">
+                      <div class="note-meta">
+                        {child.owner_name && <span>{child.owner_name}</span>}
+                        {child.status === 'draft' && <span>Draft</span>}
+                      </div>
+                      <div class="blog-card-title">{child.title}</div>
+                      {child.description && <div class="blog-card-desc">{child.description}</div>}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {pagePosts.length > 0 && (
+            <section style="margin-top: 36px;">
+              <div class="section-header" style="margin-bottom: 16px;">
+                <div class="section-title-wrap">
+                  <span class="section-index">POSTS //</span>
+                  <h2 style="font-size: 1.25rem;">Blog Posts</h2>
+                </div>
+              </div>
+              <div class="blog-grid">
+                {pagePosts.map((post) => (
+                  <a href={`/blog/${post.slug}`} class="blog-card">
+                    {post.cover_image && (
+                      <img src={post.cover_image} alt={post.title} class="blog-card-img" loading="lazy" />
+                    )}
+                    <div class="blog-card-body">
+                      <div class="note-meta">
+                        <span>{post.category}</span>
+                        <span>{post.pub_date}</span>
+                        <span>{post.read_time}</span>
+                      </div>
+                      <div class="blog-card-title">{post.title}</div>
+                      <div class="blog-card-desc">{post.description}</div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {Boolean(visiblePage.allow_comments) && (
+            <BlogComments slug={commentKey} title={visiblePage.title} />
+          )}
+        </article>
+      ) : (
+        <section class="article-shell" style="text-align: center; padding: 64px 0;">
+          <h1 style="margin-bottom: 12px;">Page Not Found</h1>
+          <p style="color: var(--text-secondary); margin-bottom: 24px;">
+            That page does not exist or has not been published yet.
+          </p>
+          <a href="/" class="btn btn-primary">
+            &lt;- Back Home
+          </a>
+        </section>
+      )
+    }
+  </main>
+
+  <style>
+    .cms-breadcrumbs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .cms-breadcrumbs a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .cms-gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .cms-gallery-item {
+      margin: 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cms-gallery-item img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+    }
+
+    .cms-gallery-item figcaption {
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+  </style>
+</BaseLayout>

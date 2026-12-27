@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { verifyTurnstileToken, type TurnstileEnv } from '../../lib/turnstile';
 import { moderateUserSubmission } from '../../lib/moderation';
+import { requireAuth, type AuthEnv } from '../../lib/auth';
+import { generateId } from '../../lib/db';
 
 export const prerender = false;
 
@@ -14,7 +16,6 @@ interface FeedbackPayload {
   rating?: unknown;
   tags?: unknown;
   message?: unknown;
-  name?: unknown;
   website?: unknown; // Honeypot
   turnstileToken?: unknown;
 }
@@ -23,6 +24,7 @@ interface StoredFeedback {
   id: string;
   game: string;
   gameTitle: string;
+  userId: string;
   rating: number;
   tags: string[];
   message: string;
@@ -35,15 +37,12 @@ interface KVLike {
   put(key: string, value: string): Promise<void>;
 }
 
-interface EnvBindings extends TurnstileEnv {
+interface EnvBindings extends TurnstileEnv, AuthEnv {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<{ response?: string }> };
   COMMENTS_KV?: KVLike;
   RESEND_API_KEY?: string;
   CONTACT_TO_EMAIL?: string;
   CONTACT_FROM_EMAIL?: string;
-  WHATSAPP_ACCESS_TOKEN?: string;
-  WHATSAPP_PHONE_NUMBER_ID?: string;
-  WHATSAPP_TO_NUMBER?: string;
   CONTACT_WEBHOOK_URL?: string;
 }
 
@@ -60,6 +59,30 @@ function jsonResponse(payload: Record<string, unknown>, status = 200) {
 }
 
 async function saveFeedback(env: EnvBindings, entry: StoredFeedback): Promise<void> {
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        `INSERT INTO feedback (id, game, game_title, user_id, author_name, rating, tags_json, message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          entry.id,
+          entry.game,
+          entry.gameTitle,
+          entry.userId,
+          entry.name,
+          entry.rating,
+          JSON.stringify(entry.tags),
+          entry.message,
+          entry.createdAt
+        )
+        .run();
+      return;
+    } catch {
+      // Fall through if DB table is not ready yet
+    }
+  }
+
   const key = `game-feedback:${entry.game}`;
   if (env.COMMENTS_KV) {
     try {
@@ -68,7 +91,7 @@ async function saveFeedback(env: EnvBindings, entry: StoredFeedback): Promise<vo
       const next = [...(Array.isArray(list) ? list : []), entry].slice(-MAX_FEEDBACK_PER_GAME);
       await env.COMMENTS_KV.put(key, JSON.stringify(next));
     } catch {
-      // Ignore KV write failure if relay succeeds
+      // Ignore KV write failure
     }
   } else {
     const existing = memoryFeedback.get(key) || [];
@@ -81,7 +104,7 @@ async function notifyFeedback(env: EnvBindings, entry: StoredFeedback): Promise<
     `Game: ${entry.gameTitle} (/games/${entry.game})`,
     `Rating: ${entry.rating} / 5`,
     entry.tags.length > 0 ? `Tags: ${entry.tags.join(', ')}` : null,
-    entry.name ? `From: ${entry.name}` : null,
+    `From: ${entry.name}`,
     entry.message ? `\nNote:\n${entry.message}` : null,
   ]
     .filter((line) => line !== null)
@@ -120,12 +143,15 @@ async function notifyFeedback(env: EnvBindings, entry: StoredFeedback): Promise<
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const env = ((locals as { runtime?: { env?: EnvBindings } })?.runtime?.env || {}) as EnvBindings;
+    const auth = await requireAuth(request, env);
+    if (!auth.ok) return auth.response;
+
     const body = (await request.json().catch(() => null)) as FeedbackPayload | null;
     if (!body) {
       return jsonResponse({ ok: false, message: 'Invalid request body.' }, 400);
     }
 
-    // Silent drop for spam bots
     if (typeof body.website === 'string' && body.website.trim().length > 0) {
       return jsonResponse({ ok: true, message: 'Thanks for the feedback!' }, 200);
     }
@@ -141,7 +167,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       .filter((t): t is string => typeof t === 'string' && ALLOWED_TAGS.has(t))
       .slice(0, 5);
     const message = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : '';
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
 
     if (!SLUG_RE.test(game)) {
       return jsonResponse({ ok: false, message: 'Invalid game identifier.' }, 400);
@@ -150,14 +175,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return jsonResponse({ ok: false, message: 'Please pick a rating from 1 to 5.' }, 400);
     }
 
-    const env = ((locals as { runtime?: { env?: EnvBindings } })?.runtime?.env || {}) as EnvBindings;
     const humanCheck = await verifyTurnstileToken(request, env, body.turnstileToken);
     if (!humanCheck.ok) {
       return jsonResponse({ ok: false, message: humanCheck.error || 'Verification failed.' }, 403);
     }
 
-    if (message || name) {
-      const moderation = await moderateUserSubmission(name || 'Player', message || 'feedback', env.AI);
+    if (message) {
+      const moderation = await moderateUserSubmission(auth.user.name, message, env.AI);
       if (!moderation.allowed) {
         return jsonResponse(
           { ok: false, filtered: true, message: moderation.reason || 'Feedback could not be submitted.' },
@@ -167,13 +191,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const entry: StoredFeedback = {
-      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      id: generateId('fbk'),
       game,
       gameTitle,
+      userId: auth.user.id,
       rating,
       tags,
       message,
-      name,
+      name: auth.user.name,
       createdAt: new Date().toISOString(),
     };
 

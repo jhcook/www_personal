@@ -1,21 +1,24 @@
 import type { APIRoute } from 'astro';
 import { verifyTurnstileToken, type TurnstileEnv } from '../../lib/turnstile';
 import { moderateUserSubmission } from '../../lib/moderation';
+import { canModerate, requireAuth, type AuthEnv } from '../../lib/auth';
+import { generateId, recordAudit, type CommentRecord } from '../../lib/db';
 
 export const prerender = false;
 
-interface StoredComment {
+interface PublicComment {
   id: string;
   slug: string;
+  userId: string;
   name: string;
+  avatarUrl: string | null;
+  role: string;
   message: string;
   createdAt: string;
 }
 
 interface CommentPayload {
   slug?: unknown;
-  name?: unknown;
-  email?: unknown;
   message?: unknown;
   website?: unknown; // Honeypot
   turnstileToken?: unknown;
@@ -26,7 +29,7 @@ interface KVLike {
   put(key: string, value: string): Promise<void>;
 }
 
-interface EnvBindings extends TurnstileEnv {
+interface EnvBindings extends TurnstileEnv, AuthEnv {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<{ response?: string }> };
   COMMENTS_KV?: KVLike;
   RESEND_API_KEY?: string;
@@ -36,13 +39,11 @@ interface EnvBindings extends TurnstileEnv {
 }
 
 const SLUG_RE = /^[a-z0-9-]{2,120}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_COMMENTS_PER_POST = 200;
 const RATE_WINDOW_MS = 5 * 60 * 1000;
-const MAX_COMMENTS_PER_WINDOW = 3;
+const MAX_COMMENTS_PER_WINDOW = 5;
 
-// In-memory fallback for local dev/preview when COMMENTS_KV is not bound
-const memoryStore = new Map<string, StoredComment[]>();
+const memoryStore = new Map<string, PublicComment[]>();
 const recentSubmissions = new Map<string, number[]>();
 
 function jsonResponse(payload: Record<string, unknown>, status = 200) {
@@ -55,14 +56,43 @@ function jsonResponse(payload: Record<string, unknown>, status = 200) {
   });
 }
 
-async function readComments(env: EnvBindings, slug: string): Promise<StoredComment[]> {
+function rowToPublic(row: CommentRecord): PublicComment {
+  return {
+    id: row.id,
+    slug: row.slug,
+    userId: row.user_id,
+    name: row.author_name,
+    avatarUrl: row.author_avatar,
+    role: row.author_role,
+    message: row.message,
+    createdAt: row.created_at,
+  };
+}
+
+async function readComments(env: EnvBindings, slug: string): Promise<PublicComment[]> {
+  if (env.DB) {
+    try {
+      const res = await env.DB.prepare(
+        `SELECT * FROM comments
+         WHERE slug = ? AND deleted_at IS NULL
+         ORDER BY created_at ASC
+         LIMIT ?`
+      )
+        .bind(slug, MAX_COMMENTS_PER_POST)
+        .all<CommentRecord>();
+      return (res.results || []).map(rowToPublic);
+    } catch {
+      // Fall through to KV/memory if tables are not migrated yet
+    }
+  }
+
   const key = `blog-comments:${slug}`;
   if (env.COMMENTS_KV) {
     try {
       const raw = await env.COMMENTS_KV.get(key);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as StoredComment[]) : [];
+      return Array.isArray(parsed) ? (parsed as PublicComment[]) : [];
     } catch {
       return [];
     }
@@ -70,20 +100,10 @@ async function readComments(env: EnvBindings, slug: string): Promise<StoredComme
   return memoryStore.get(key) || [];
 }
 
-async function writeComments(env: EnvBindings, slug: string, comments: StoredComment[]): Promise<void> {
-  const key = `blog-comments:${slug}`;
-  const trimmed = comments.slice(-MAX_COMMENTS_PER_POST);
-  if (env.COMMENTS_KV) {
-    await env.COMMENTS_KV.put(key, JSON.stringify(trimmed));
-  } else {
-    memoryStore.set(key, trimmed);
-  }
-}
-
 async function notifyNewComment(
   env: EnvBindings,
-  comment: StoredComment,
-  email?: string
+  comment: PublicComment,
+  email?: string | null
 ): Promise<void> {
   try {
     if (env.RESEND_API_KEY && env.CONTACT_TO_EMAIL) {
@@ -101,7 +121,7 @@ async function notifyNewComment(
           subject: `[Blog Comment] ${comment.slug} from ${comment.name}`,
           text: [
             `Post: /blog/${comment.slug}`,
-            `Author: ${comment.name}${email ? ` <${email}>` : ''}`,
+            `Author: ${comment.name}${email ? ` <${email}>` : ''} (${comment.role})`,
             `Posted: ${comment.createdAt}`,
             '',
             comment.message,
@@ -120,7 +140,7 @@ async function notifyNewComment(
       });
     }
   } catch {
-    // Notification is best-effort and should not block posting a comment
+    // Notification is best-effort
   }
 }
 
@@ -136,51 +156,42 @@ export const GET: APIRoute = async ({ url, locals }) => {
   return jsonResponse({
     ok: true,
     comments,
-    persistent: Boolean(env.COMMENTS_KV),
+    persistent: Boolean(env.DB || env.COMMENTS_KV),
   });
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const env = ((locals as { runtime?: { env?: EnvBindings } })?.runtime?.env || {}) as EnvBindings;
+    const auth = await requireAuth(request, env);
+    if (!auth.ok) return auth.response;
+
     const body = (await request.json().catch(() => null)) as CommentPayload | null;
     if (!body) {
       return jsonResponse({ ok: false, message: 'Invalid request body.' }, 400);
     }
 
-    // Silent drop for spam bots filling the honeypot field
     if (typeof body.website === 'string' && body.website.trim().length > 0) {
       return jsonResponse({ ok: true, message: 'Comment posted.' }, 200);
     }
 
     const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
-    const rawEmail = typeof body.email === 'string' ? body.email.trim().slice(0, 160) : '';
     const message = typeof body.message === 'string' ? body.message.trim().slice(0, 1500) : '';
 
     if (!SLUG_RE.test(slug)) {
       return jsonResponse({ ok: false, message: 'Invalid post identifier.' }, 400);
     }
-    if (name.length < 2) {
-      return jsonResponse({ ok: false, message: 'Please enter your name (at least 2 characters).' }, 400);
-    }
-    if (rawEmail && !EMAIL_RE.test(rawEmail)) {
-      return jsonResponse({ ok: false, message: 'Please enter a valid email address or leave it blank.' }, 400);
-    }
     if (message.length < 4) {
       return jsonResponse({ ok: false, message: 'Please write a short comment (at least 4 characters).' }, 400);
     }
 
-    const env = ((locals as { runtime?: { env?: EnvBindings } })?.runtime?.env || {}) as EnvBindings;
     const humanCheck = await verifyTurnstileToken(request, env, body.turnstileToken);
     if (!humanCheck.ok) {
       return jsonResponse({ ok: false, message: humanCheck.error || 'Verification failed.' }, 403);
     }
 
-    // Rate-limit rapid bursts per client IP
-    const clientKey =
-      request.headers.get('cf-connecting-ip') ||
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      name.toLowerCase();
+    // Rate-limit rapid bursts per user ID
+    const clientKey = auth.user.id;
     const now = Date.now();
     const timestamps = (recentSubmissions.get(clientKey) || []).filter((t) => now - t < RATE_WINDOW_MS);
     if (timestamps.length >= MAX_COMMENTS_PER_WINDOW) {
@@ -190,8 +201,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
-    // Content, profanity, spam-link, and injection moderation
-    const moderation = await moderateUserSubmission(name, message, env.AI);
+    const moderation = await moderateUserSubmission(auth.user.name, message, env.AI);
     if (!moderation.allowed) {
       return jsonResponse(
         { ok: false, filtered: true, message: moderation.reason || 'Comment could not be posted.' },
@@ -207,17 +217,43 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     recentSubmissions.set(clientKey, [...timestamps, now]);
 
-    const comment: StoredComment = {
-      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    const comment: PublicComment = {
+      id: generateId('cmt'),
       slug,
-      name,
+      userId: auth.user.id,
+      name: auth.user.name,
+      avatarUrl: auth.user.avatarUrl,
+      role: auth.user.role,
       message,
       createdAt: new Date().toISOString(),
     };
 
-    const updated = [...existing, comment];
-    await writeComments(env, slug, updated);
-    await notifyNewComment(env, comment, rawEmail || undefined);
+    if (env.DB) {
+      await env.DB.prepare(
+        `INSERT INTO comments (id, slug, user_id, author_name, author_avatar, author_role, message, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          comment.id,
+          comment.slug,
+          comment.userId,
+          comment.name,
+          comment.avatarUrl,
+          comment.role,
+          comment.message,
+          comment.createdAt
+        )
+        .run();
+    } else if (env.COMMENTS_KV) {
+      const key = `blog-comments:${slug}`;
+      await env.COMMENTS_KV.put(key, JSON.stringify([...existing, comment].slice(-MAX_COMMENTS_PER_POST)));
+    } else {
+      const key = `blog-comments:${slug}`;
+      memoryStore.set(key, [...existing, comment].slice(-MAX_COMMENTS_PER_POST));
+    }
+
+    const updated = await readComments(env, slug);
+    await notifyNewComment(env, comment, auth.user.email);
 
     return jsonResponse({
       ok: true,
@@ -231,4 +267,53 @@ export const POST: APIRoute = async ({ request, locals }) => {
       500
     );
   }
+};
+
+export const DELETE: APIRoute = async ({ request, url, locals }) => {
+  const env = ((locals as { runtime?: { env?: EnvBindings } })?.runtime?.env || {}) as EnvBindings;
+  const auth = await requireAuth(request, env);
+  if (!auth.ok) return auth.response;
+
+  const id = (url.searchParams.get('id') || '').trim();
+  if (!id) {
+    return jsonResponse({ ok: false, message: 'Missing comment ID.' }, 400);
+  }
+
+  if (!env.DB) {
+    return jsonResponse({ ok: false, message: 'Database is not connected.' }, 503);
+  }
+
+  const existing = await env.DB.prepare('SELECT * FROM comments WHERE id = ? AND deleted_at IS NULL')
+    .bind(id)
+    .first<CommentRecord>();
+
+  if (!existing) {
+    return jsonResponse({ ok: false, message: 'Comment not found.' }, 404);
+  }
+
+  const isOwner = existing.user_id === auth.user.id;
+  if (!isOwner && !canModerate(auth.user.role)) {
+    return jsonResponse({ ok: false, message: 'You can only delete your own comments.' }, 403);
+  }
+
+  const now = new Date().toISOString();
+  await env.DB.prepare('UPDATE comments SET deleted_at = ?, deleted_by = ? WHERE id = ?')
+    .bind(now, auth.user.id, id)
+    .run();
+
+  await recordAudit(
+    env.DB,
+    auth.user,
+    isOwner ? 'comment.delete_own' : 'comment.delete_mod',
+    'comment',
+    id,
+    `Deleted comment on /blog/${existing.slug} by ${existing.author_name}`
+  );
+
+  const comments = await readComments(env, existing.slug);
+  return jsonResponse({
+    ok: true,
+    comments,
+    message: 'Comment deleted.',
+  });
 };

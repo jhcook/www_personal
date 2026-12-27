@@ -24,40 +24,18 @@ const { slug, title } = Astro.props;
     <p class="comments-empty" id="commentsEmpty">No comments yet. Start the conversation below.</p>
   </div>
 
-  <form class="contact-form" id="commentForm" novalidate style="margin-top: 22px;">
+  <div class="auth-gate-card" id="commentAuthGate" style="margin-top: 22px;" hidden></div>
+
+  <form class="contact-form" id="commentForm" novalidate style="margin-top: 22px;" hidden>
     <div class="hp-field" aria-hidden="true">
       <label for="commentWebsite">Website</label>
       <input type="text" id="commentWebsite" name="website" tabindex="-1" autocomplete="off" />
     </div>
 
-    <div class="contact-row-two">
-      <div class="field-group">
-        <label class="field-label" for="commentName">Name</label>
-        <input
-          type="text"
-          id="commentName"
-          name="name"
-          class="chat-input"
-          placeholder="Your name"
-          required
-          minlength="2"
-          maxlength="80"
-          autocomplete="name"
-        />
-      </div>
-
-      <div class="field-group">
-        <label class="field-label" for="commentEmail">Email (Optional, never shown)</label>
-        <input
-          type="email"
-          id="commentEmail"
-          name="email"
-          class="chat-input"
-          placeholder="you@example.com"
-          maxlength="160"
-          autocomplete="email"
-        />
-      </div>
+    <div class="comment-signed-in-bar">
+      <span class="mono" style="font-size: 0.78rem; color: var(--text-secondary);">
+        Commenting as <strong id="commentAuthorLabel" style="color: var(--text-primary);"></strong>
+      </span>
     </div>
 
     <div class="field-group">
@@ -105,6 +83,13 @@ const { slug, title } = Astro.props;
     gap: 14px;
   }
 
+  .comment-signed-in-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
   .comments-section :global(.comments-empty) {
     font-size: 0.9rem;
     color: var(--text-muted);
@@ -141,6 +126,12 @@ const { slug, title } = Astro.props;
     gap: 10px;
   }
 
+  .comments-section :global(.comment-meta-right) {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
   .comments-section :global(.comment-avatar) {
     width: 30px;
     height: 30px;
@@ -170,6 +161,23 @@ const { slug, title } = Astro.props;
     color: var(--text-muted);
   }
 
+  .comments-section :global(.comment-delete-btn) {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: border-color var(--transition), color var(--transition);
+  }
+
+  .comments-section :global(.comment-delete-btn:hover) {
+    border-color: var(--accent-warm);
+    color: var(--accent-warm);
+  }
+
   .comments-section :global(.comment-body) {
     font-size: 0.95rem;
     line-height: 1.65;
@@ -190,18 +198,17 @@ const { slug, title } = Astro.props;
     const slug = section.getAttribute('data-comment-slug') || '';
     const listEl = document.getElementById('commentsList');
     const countEl = document.getElementById('commentsCount');
+    const authGate = document.getElementById('commentAuthGate');
     const form = document.getElementById('commentForm');
-    const nameInput = document.getElementById('commentName');
-    const emailInput = document.getElementById('commentEmail');
+    const authorLabel = document.getElementById('commentAuthorLabel');
     const msgInput = document.getElementById('commentMessage');
     const hpInput = document.getElementById('commentWebsite');
     const turnstileEl = document.getElementById('commentTurnstile');
     const submitBtn = document.getElementById('commentSubmitBtn');
     const statusEl = document.getElementById('commentStatus');
 
-    if (window.SiteTurnstile && turnstileEl) {
-      window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
-    }
+    let latestComments = [];
+    let currentAuth = null;
 
     function formatDate(iso) {
       try {
@@ -219,9 +226,33 @@ const { slug, title } = Astro.props;
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
 
+    function canDeleteComment(comment) {
+      if (!currentAuth || !currentAuth.authenticated || !currentAuth.user || currentAuth.user.banned) return false;
+      if (currentAuth.user.id === comment.userId) return true;
+      return Boolean(currentAuth.user.permissions && currentAuth.user.permissions.canModerate);
+    }
+
+    async function deleteComment(id) {
+      if (!window.confirm('Delete this comment?')) return;
+      try {
+        const res = await fetch('/api/comments?id=' + encodeURIComponent(id), { method: 'DELETE' });
+        const data = await res.json();
+        if (data.ok) {
+          latestComments = data.comments || latestComments.filter(function (c) { return c.id !== id; });
+          renderComments(latestComments);
+          if (window.showSiteToast) window.showSiteToast('Comment deleted');
+        } else if (window.showSiteToast) {
+          window.showSiteToast(data.message || 'Could not delete comment.');
+        }
+      } catch {
+        if (window.showSiteToast) window.showSiteToast('Could not delete comment right now.');
+      }
+    }
+
     function renderComments(comments) {
       if (!listEl || !countEl) return;
       const items = Array.isArray(comments) ? comments : [];
+      latestComments = items;
       countEl.textContent = items.length + (items.length === 1 ? ' comment' : ' comments');
       listEl.innerHTML = '';
 
@@ -256,20 +287,105 @@ const { slug, title } = Astro.props;
         authorWrap.appendChild(avatar);
         authorWrap.appendChild(author);
 
+        if (c.role && c.role !== 'user') {
+          const badge = document.createElement('span');
+          badge.className = 'auth-role-badge role-' + c.role;
+          badge.textContent = c.role === 'moderator' ? 'Mod' : c.role;
+          authorWrap.appendChild(badge);
+        }
+
+        const right = document.createElement('div');
+        right.className = 'comment-meta-right';
+
         const date = document.createElement('span');
         date.className = 'comment-date';
         date.textContent = formatDate(c.createdAt);
+        right.appendChild(date);
+
+        if (canDeleteComment(c)) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'comment-delete-btn';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', function () {
+            deleteComment(c.id);
+          });
+          right.appendChild(delBtn);
+        }
 
         const body = document.createElement('p');
         body.className = 'comment-body';
         body.textContent = c.message || '';
 
         meta.appendChild(authorWrap);
-        meta.appendChild(date);
+        meta.appendChild(right);
         card.appendChild(meta);
         card.appendChild(body);
         listEl.appendChild(card);
       });
+    }
+
+    function syncAuthUI(auth) {
+      currentAuth = auth;
+      renderComments(latestComments);
+      if (!authGate || !form) return;
+
+      if (auth && auth.authenticated && auth.user && !auth.user.banned) {
+        authGate.hidden = true;
+        form.hidden = false;
+        if (authorLabel) authorLabel.textContent = auth.user.name;
+        if (window.SiteTurnstile && turnstileEl) {
+          window.SiteTurnstile.mount(turnstileEl, { appearance: 'interaction-only' });
+        }
+        return;
+      }
+
+      form.hidden = true;
+      authGate.hidden = false;
+      authGate.innerHTML = '';
+
+      if (auth && auth.authenticated && auth.user && auth.user.banned) {
+        authGate.classList.add('banned');
+        const copy = document.createElement('div');
+        copy.className = 'auth-gate-copy';
+        const title = document.createElement('div');
+        title.className = 'auth-gate-title';
+        title.textContent = 'Commenting is disabled for your account';
+        const desc = document.createElement('p');
+        desc.className = 'auth-gate-desc';
+        desc.textContent = auth.user.banReason
+          ? 'Reason: ' + auth.user.banReason
+          : 'Your account is currently suspended from posting comments.';
+        copy.appendChild(title);
+        copy.appendChild(desc);
+        authGate.appendChild(copy);
+        return;
+      }
+
+      authGate.classList.remove('banned');
+      const copy = document.createElement('div');
+      copy.className = 'auth-gate-copy';
+      const title = document.createElement('div');
+      title.className = 'auth-gate-title';
+      title.textContent = 'Sign in to join the discussion';
+      const desc = document.createElement('p');
+      desc.className = 'auth-gate-desc';
+      desc.textContent = 'Use Google, GitHub, Microsoft, or Apple to post a comment.';
+      copy.appendChild(title);
+      copy.appendChild(desc);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = '[ Sign In to Comment ]';
+      btn.addEventListener('click', function () {
+        if (window.SiteAuth) {
+          window.SiteAuth.openModal('Sign in to post a comment on this article.');
+        }
+      });
+
+      authGate.appendChild(copy);
+      authGate.appendChild(btn);
     }
 
     async function loadComments() {
@@ -285,19 +401,11 @@ const { slug, title } = Astro.props;
     if (form) {
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
-        if (!nameInput || !msgInput || !submitBtn || !statusEl) return;
+        if (!msgInput || !submitBtn || !statusEl) return;
 
-        const name = nameInput.value.trim();
-        const email = emailInput ? emailInput.value.trim() : '';
         const message = msgInput.value.trim();
         const website = hpInput ? hpInput.value : '';
 
-        if (name.length < 2) {
-          statusEl.style.color = 'var(--accent-warm)';
-          statusEl.textContent = 'Please enter your name.';
-          nameInput.focus();
-          return;
-        }
         if (message.length < 4) {
           statusEl.style.color = 'var(--accent-warm)';
           statusEl.textContent = 'Please write a short comment first.';
@@ -316,7 +424,7 @@ const { slug, title } = Astro.props;
           const res = await fetch('/api/comments', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ slug, name, email, message, website, turnstileToken }),
+            body: JSON.stringify({ slug, message, website, turnstileToken }),
           });
           const data = await res.json();
           if (data.ok) {
@@ -326,6 +434,9 @@ const { slug, title } = Astro.props;
             statusEl.textContent = data.message || 'Comment posted.';
             if (window.showSiteToast) window.showSiteToast('Comment posted');
           } else {
+            if (data.authRequired && window.SiteAuth) {
+              window.SiteAuth.openModal('Sign in to post a comment.');
+            }
             statusEl.style.color = 'var(--accent-warm)';
             statusEl.textContent = data.message || 'Could not post comment.';
           }
@@ -339,6 +450,9 @@ const { slug, title } = Astro.props;
       });
     }
 
+    if (window.SiteAuth) {
+      window.SiteAuth.subscribe(syncAuthUI);
+    }
     loadComments();
   })();
 </script>

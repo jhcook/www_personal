@@ -6,6 +6,7 @@ export default defineConfig({
   adapter: cloudflare({
     platformProxy: {
       enabled: true,
+      remoteBindings: process.env.CLOUDFLARE_REMOTE_BINDINGS === 'true',
     },
     imageService: 'passthrough',
   }),

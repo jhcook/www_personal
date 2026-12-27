@@ -2,68 +2,158 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogComments from '../../components/BlogComments.astro';
+import { canPublish, getAuthUser, type AuthEnv } from '../../lib/auth';
+import { getPostBySlug, listTopics, toSlug } from '../../lib/db';
+import { renderMarkdown } from '../../lib/markdown';
 
-export const prerender = true;
+export const prerender = false;
 
-export async function getStaticPaths() {
-  const posts = await getCollection('blog');
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: { post },
-  }));
+const slug = (Astro.params.slug || '').trim().toLowerCase();
+const env = ((Astro.locals as { runtime?: { env?: AuthEnv } })?.runtime?.env || {}) as AuthEnv;
+
+const [dynamicPost, staticPosts, topics] = await Promise.all([
+  getPostBySlug(env.DB, slug),
+  getCollection('blog'),
+  listTopics(env.DB),
+]);
+
+const topicNameBySlug = new Map(topics.map((t) => [t.slug, t.name]));
+
+let isDynamic = false;
+let dynamicHtml = '';
+let meta: {
+  slug: string;
+  title: string;
+  description: string;
+  topicSlug: string;
+  topicName: string;
+  category: string;
+  pubDate: string;
+  readTime: string;
+  coverImage?: string | null;
+  callout?: string | null;
+  askPrompt?: string | null;
+  isDraft?: boolean;
+  authorName?: string | null;
+} | null = null;
+
+let StaticContent: any = null;
+
+if (dynamicPost) {
+  let allowed = dynamicPost.status === 'published';
+  if (!allowed) {
+    const viewer = await getAuthUser(Astro.request, env);
+    allowed = Boolean(viewer && !viewer.banned && canPublish(viewer.role));
+  }
+  if (allowed) {
+    isDynamic = true;
+    dynamicHtml = renderMarkdown(dynamicPost.body_md);
+    const tSlug = toSlug(dynamicPost.topic_slug);
+    meta = {
+      slug: dynamicPost.slug,
+      title: dynamicPost.title,
+      description: dynamicPost.description,
+      topicSlug: tSlug,
+      topicName: topicNameBySlug.get(tSlug) || dynamicPost.topic_slug,
+      category: dynamicPost.category,
+      pubDate: dynamicPost.pub_date,
+      readTime: dynamicPost.read_time,
+      coverImage: dynamicPost.cover_image,
+      callout: dynamicPost.callout,
+      askPrompt: dynamicPost.ask_prompt,
+      isDraft: dynamicPost.status === 'draft',
+      authorName: dynamicPost.author_name,
+    };
+  }
 }
 
-const { post } = Astro.props;
-const { Content } = await post.render();
+if (!meta) {
+  const staticMatch = staticPosts.find((p) => p.slug === slug);
+  if (staticMatch) {
+    const rendered = await staticMatch.render();
+    StaticContent = rendered.Content;
+    const tSlug = toSlug(staticMatch.data.vertical);
+    meta = {
+      slug: staticMatch.slug,
+      title: staticMatch.data.title,
+      description: staticMatch.data.description,
+      topicSlug: tSlug,
+      topicName: topicNameBySlug.get(tSlug) || staticMatch.data.vertical,
+      category: staticMatch.data.category,
+      pubDate: staticMatch.data.pubDate,
+      readTime: staticMatch.data.readTime,
+      coverImage: staticMatch.data.coverImage,
+      callout: staticMatch.data.callout,
+      askPrompt: staticMatch.data.askPrompt,
+    };
+  }
+}
+
+if (!meta) {
+  Astro.response.status = 404;
+}
 ---
 
-<BaseLayout title={`${post.data.title} | Justin Cook`} description={post.data.description} activeNav="blog">
+<BaseLayout
+  title={meta ? `${meta.title} | Justin Cook` : 'Post Not Found | Justin Cook'}
+  description={meta ? meta.description : 'The requested blog post could not be found.'}
+  activeNav="blog"
+>
   <main class="container">
-    <article class="article-shell">
-      <div style="margin-bottom: 18px;">
-        <a href="/blog" class="mono" style="font-size: 0.8rem; color: var(--accent);">
-          &lt;- Back to Blog
-        </a>
-      </div>
-
-      <header style="margin-bottom: 24px;">
-        <div class="note-meta" style="margin-bottom: 10px;">
-          <a
-            href={`/blog?vertical=${post.data.vertical.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`}
-            style="color: var(--accent); font-weight: 600;"
-          >
-            {post.data.vertical}
-          </a>
-          <span>{post.data.category}</span>
-          <span>{post.data.pubDate}</span>
-          <span>{post.data.readTime}</span>
-        </div>
-        <h1 style="margin-bottom: 12px;">{post.data.title}</h1>
-        <p style="font-size: 1.05rem; color: var(--text-secondary);">{post.data.description}</p>
-      </header>
-
-      {
-        post.data.coverImage && (
-          <img src={post.data.coverImage} alt={post.data.title} class="article-cover" loading="eager" />
-        )
-      }
-
-      <div class="article-prose">
-        <Content />
-        {post.data.callout && <div class="modal-callout">{post.data.callout}</div>}
-      </div>
-
-      {
-        post.data.askPrompt && (
-          <div style="margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--border);">
-            <button type="button" class="btn btn-secondary" data-ask={post.data.askPrompt}>
-              [ Discuss this post with Virtual Justin ]
-            </button>
+    {
+      meta ? (
+        <article class="article-shell">
+          <div style="margin-bottom: 18px;">
+            <a href="/blog" class="mono" style="font-size: 0.8rem; color: var(--accent);">
+              &lt;- Back to Blog
+            </a>
           </div>
-        )
-      }
 
-      <BlogComments slug={post.slug} title={post.data.title} />
-    </article>
+          <header style="margin-bottom: 24px;">
+            <div class="note-meta" style="margin-bottom: 10px;">
+              <a href={`/blog?vertical=${meta.topicSlug}`} style="color: var(--accent); font-weight: 600;">
+                {meta.topicName}
+              </a>
+              <span>{meta.category}</span>
+              <span>{meta.pubDate}</span>
+              <span>{meta.readTime}</span>
+              {meta.authorName && <span>By {meta.authorName}</span>}
+              {meta.isDraft && <span class="auth-role-badge role-publisher">Draft Preview</span>}
+            </div>
+            <h1 style="margin-bottom: 12px;">{meta.title}</h1>
+            <p style="font-size: 1.05rem; color: var(--text-secondary);">{meta.description}</p>
+          </header>
+
+          {meta.coverImage && (
+            <img src={meta.coverImage} alt={meta.title} class="article-cover" loading="eager" />
+          )}
+
+          <div class="article-prose">
+            {isDynamic ? <div set:html={dynamicHtml} /> : StaticContent && <StaticContent />}
+            {meta.callout && <div class="modal-callout">{meta.callout}</div>}
+          </div>
+
+          {meta.askPrompt && (
+            <div style="margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--border);">
+              <button type="button" class="btn btn-secondary" data-ask={meta.askPrompt}>
+                [ Discuss this post with Virtual Justin ]
+              </button>
+            </div>
+          )}
+
+          <BlogComments slug={meta.slug} title={meta.title} />
+        </article>
+      ) : (
+        <section class="article-shell" style="text-align: center; padding: 64px 0;">
+          <h1 style="margin-bottom: 12px;">Post Not Found</h1>
+          <p style="color: var(--text-secondary); margin-bottom: 24px;">
+            That article does not exist or has not been published yet.
+          </p>
+          <a href="/blog" class="btn btn-primary">
+            &lt;- Back to Blog
+          </a>
+        </section>
+      )
+    }
   </main>
 </BaseLayout>

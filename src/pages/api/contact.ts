@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { verifyTurnstileToken, type TurnstileEnv } from '../../lib/turnstile';
+import { requireAuth, type AuthEnv } from '../../lib/auth';
 
 export const prerender = false;
 
@@ -15,7 +16,7 @@ interface ContactPayload {
   turnstileToken?: unknown;
 }
 
-interface EnvSecrets extends TurnstileEnv {
+interface EnvSecrets extends TurnstileEnv, AuthEnv {
   RESEND_API_KEY?: string;
   CONTACT_TO_EMAIL?: string;
   CONTACT_FROM_EMAIL?: string;
@@ -30,13 +31,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function jsonResponse(payload: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
   });
 }
 
 async function sendViaResend(
   env: EnvSecrets,
-  data: { name: string; email: string; subject: string; message: string; channel: Channel }
+  data: { name: string; email: string; subject: string; message: string; channel: Channel; verifiedAccount: string }
 ): Promise<{ ok: boolean; error?: string }> {
   if (!env.RESEND_API_KEY || !env.CONTACT_TO_EMAIL) {
     return { ok: false, error: 'email_not_configured' };
@@ -49,6 +50,7 @@ async function sendViaResend(
 
   const textBody = [
     `From: ${data.name} <${data.email}>`,
+    `Verified Account: ${data.verifiedAccount}`,
     `Requested channel: ${data.channel}`,
     data.subject ? `Subject: ${data.subject}` : null,
     '',
@@ -80,7 +82,7 @@ async function sendViaResend(
 
 async function sendViaWhatsApp(
   env: EnvSecrets,
-  data: { name: string; email: string; subject: string; message: string }
+  data: { name: string; email: string; subject: string; message: string; verifiedAccount: string }
 ): Promise<{ ok: boolean; error?: string }> {
   if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TO_NUMBER) {
     return { ok: false, error: 'whatsapp_not_configured' };
@@ -89,6 +91,7 @@ async function sendViaWhatsApp(
   const textBody = [
     `Website Contact from ${data.name}`,
     `Reply-To: ${data.email}`,
+    `Account: ${data.verifiedAccount}`,
     data.subject ? `Topic: ${data.subject}` : null,
     '',
     data.message,
@@ -123,7 +126,7 @@ async function sendViaWhatsApp(
 
 async function sendViaWebhook(
   env: EnvSecrets,
-  data: { name: string; email: string; subject: string; message: string; channel: Channel }
+  data: { name: string; email: string; subject: string; message: string; channel: Channel; verifiedAccount: string }
 ): Promise<{ ok: boolean; error?: string }> {
   if (!env.CONTACT_WEBHOOK_URL) {
     return { ok: false, error: 'webhook_not_configured' };
@@ -147,18 +150,27 @@ async function sendViaWebhook(
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
+    const env = ((locals as { runtime?: { env?: EnvSecrets } })?.runtime?.env || {}) as EnvSecrets;
+    const auth = await requireAuth(request, env);
+    if (!auth.ok) return auth.response;
+
     const body = (await request.json().catch(() => null)) as ContactPayload | null;
     if (!body) {
       return jsonResponse({ ok: false, message: 'Invalid JSON request body.' }, 400);
     }
 
-    // Silent drop for spam bots that fill the hidden honeypot field
     if (typeof body.website === 'string' && body.website.trim().length > 0) {
       return jsonResponse({ ok: true, message: 'Message received.' }, 200);
     }
 
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
-    const email = typeof body.email === 'string' ? body.email.trim().slice(0, 160) : '';
+    const name =
+      typeof body.name === 'string' && body.name.trim()
+        ? body.name.trim().slice(0, 100)
+        : auth.user.name;
+    const email =
+      typeof body.email === 'string' && body.email.trim()
+        ? body.email.trim().slice(0, 160)
+        : auth.user.email || '';
     const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 140) : '';
     const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2500) : '';
     const rawChannel = typeof body.channel === 'string' ? body.channel.trim().toLowerCase() : 'email';
@@ -175,17 +187,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return jsonResponse({ ok: false, message: 'Please include a short message (at least 10 characters).' }, 400);
     }
 
-    const env = ((locals as { runtime?: { env?: EnvSecrets } })?.runtime?.env || {}) as EnvSecrets;
     const humanCheck = await verifyTurnstileToken(request, env, body.turnstileToken);
     if (!humanCheck.ok) {
       return jsonResponse({ ok: false, message: humanCheck.error || 'Verification failed.' }, 403);
     }
 
+    const verifiedAccount = `${auth.user.provider}:${auth.user.email || auth.user.name}`;
     const deliveredVia: string[] = [];
     const errors: string[] = [];
 
     if (channel === 'email' || channel === 'both') {
-      const emailResult = await sendViaResend(env, { name, email, subject, message, channel });
+      const emailResult = await sendViaResend(env, { name, email, subject, message, channel, verifiedAccount });
       if (emailResult.ok) {
         deliveredVia.push('Email');
       } else if (emailResult.error) {
@@ -194,7 +206,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     if (channel === 'whatsapp' || channel === 'both') {
-      const waResult = await sendViaWhatsApp(env, { name, email, subject, message });
+      const waResult = await sendViaWhatsApp(env, { name, email, subject, message, verifiedAccount });
       if (waResult.ok) {
         deliveredVia.push('WhatsApp');
       } else if (waResult.error) {
@@ -203,7 +215,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     if (deliveredVia.length === 0 && env.CONTACT_WEBHOOK_URL) {
-      const hookResult = await sendViaWebhook(env, { name, email, subject, message, channel });
+      const hookResult = await sendViaWebhook(env, { name, email, subject, message, channel, verifiedAccount });
       if (hookResult.ok) {
         deliveredVia.push(channel === 'whatsapp' ? 'WhatsApp Relay' : 'Relay');
       } else if (hookResult.error) {

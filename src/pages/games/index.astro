@@ -2,8 +2,15 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { HANGMAN_DICTIONARY } from '../../data/hangman-dictionary';
 import { WORDLE_DICTIONARY } from '../../data/wordle-dictionary';
+import { listPublishedGames } from '../../lib/db';
 
-export const prerender = true;
+export const prerender = false;
+
+const env = ((Astro.locals as { runtime?: { env?: { DB?: D1Database } } })?.runtime?.env || {}) as {
+  DB?: D1Database;
+};
+
+const publishedGames = await listPublishedGames(env.DB);
 
 const TOTAL_HANGMAN_WORDS =
   HANGMAN_DICTIONARY.easy.length +
@@ -11,6 +18,7 @@ const TOTAL_HANGMAN_WORDS =
   HANGMAN_DICTIONARY.hard.length +
   HANGMAN_DICTIONARY.expert.length;
 const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
+const TOTAL_GAMES = 10 + publishedGames.length;
 ---
 
 <BaseLayout
@@ -29,8 +37,8 @@ const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
       </div>
 
       <p style="color: var(--text-secondary); max-width: 820px; margin-bottom: 28px;">
-        Ten quick games for kids, learners, or anyone with five minutes to spare. Every game runs on its own page with
-        full physical keyboard support and touch-friendly mobile controls.
+        {TOTAL_GAMES} quick games for kids, learners, or anyone with five minutes to spare. Every game runs on its own
+        page with full physical keyboard support and touch-friendly mobile controls.
       </p>
 
       <div class="feature-banners">
@@ -183,6 +191,27 @@ const TOTAL_WORDLE_WORDS = WORDLE_DICTIONARY.length;
             </div>
           </div>
         </a>
+
+        {
+          publishedGames.map((game) => (
+            <a href={`/games/${game.slug}`} class="feature-banner-card">
+              <img
+                src={game.cover_image || '/images/arcade-lab.jpg'}
+                alt={game.title}
+                class="feature-banner-img"
+                loading="lazy"
+              />
+              <div class="feature-banner-body">
+                <span class="feature-kicker">{game.kicker}</span>
+                <h3>{game.title}</h3>
+                <p>{game.description}</p>
+                <div style="margin-top: auto; padding-top: 10px;">
+                  <span class="pill-link">Play {game.title} -&gt;</span>
+                </div>
+              </div>
+            </a>
+          ))
+        }
       </div>
     </section>
   </main>

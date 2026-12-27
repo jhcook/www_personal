@@ -1,0 +1,2472 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  canAccessStudio,
+  canModerate,
+  canPublish,
+  getAuthUser,
+  isAdmin,
+  type AuthEnv,
+} from '../lib/auth';
+import { userOwnsAnyPage } from '../lib/cms';
+
+export const prerender = false;
+
+const env = ((Astro.locals as { runtime?: { env?: AuthEnv } })?.runtime?.env || {}) as AuthEnv;
+const user = await getAuthUser(Astro.request, env);
+const isPageOwner = Boolean(user && !user.banned && (await userOwnsAnyPage(env.DB, user.id)));
+const hasAccess = Boolean(user && !user.banned && (canAccessStudio(user.role) || isPageOwner));
+const moderator = Boolean(user && canModerate(user.role));
+const publisher = Boolean(user && canPublish(user.role));
+const canCreateContent = Boolean(publisher || isPageOwner);
+const admin = Boolean(user && isAdmin(user.role));
+
+const studioHeading = admin
+  ? 'Admin & Site Studio'
+  : publisher
+    ? 'Publisher Studio'
+    : isPageOwner
+      ? 'Page Owner Studio'
+      : 'Moderation Console';
+---
+
+<BaseLayout
+  title="Admin & Site Studio | Justin Cook"
+  description="Manage pages, pictures, theme, layout, blog posts, games, users, and moderation."
+  activeNav="admin"
+>
+  <main class="container">
+    <section>
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-index">CONTROL //</span>
+          <h1>{studioHeading}</h1>
+        </div>
+        {
+          user && hasAccess && (
+            <span class="section-sub">
+              SIGNED IN AS {user.name.toUpperCase()} · {user.role.toUpperCase()}
+              {isPageOwner && !publisher ? ' · PAGE OWNER' : ''}
+            </span>
+          )
+        }
+      </div>
+
+      {
+        !hasAccess ? (
+          <div class="game-panel" style="max-width: 620px;">
+            <h2 style="font-size: 1.15rem; margin-bottom: 6px;">Studio Access Required</h2>
+            <p style="color: var(--text-secondary); font-size: 0.92rem; line-height: 1.6;">
+              {user
+                ? 'Your account does not have moderator, publisher, admin, or page owner permissions.'
+                : 'Sign in with a moderator, publisher, admin, or assigned page owner account to access this console.'}
+            </p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              {!user && (
+                <button type="button" class="btn btn-primary" id="adminSignInBtn">
+                  [ Sign In ]
+                </button>
+              )}
+              <a href="/" class="btn btn-secondary">
+                &lt;- Back Home
+              </a>
+            </div>
+          </div>
+        ) : (
+          <div
+            id="studioRoot"
+            data-can-mod={String(moderator)}
+            data-can-pub={String(publisher)}
+            data-can-create={String(canCreateContent)}
+            data-is-admin={String(admin)}
+          >
+            <div class="filter-bar" id="studioTabs" role="tablist">
+              {canCreateContent && (
+                <button type="button" class="filter-btn" data-tab="pages" role="tab">
+                  Pages (<span id="countPages">0</span>)
+                </button>
+              )}
+              {canCreateContent && (
+                <button type="button" class="filter-btn" data-tab="media" role="tab">
+                  Pictures (<span id="countMedia">0</span>)
+                </button>
+              )}
+              {canCreateContent && (
+                <button type="button" class="filter-btn" data-tab="posts" role="tab">
+                  Blog Posts (<span id="countPosts">0</span>)
+                </button>
+              )}
+              {publisher && (
+                <a href="/admin/ghostwire" class="filter-btn" style="text-decoration: none;">
+                  Ghostwire Studio -&gt;
+                </a>
+              )}
+              {admin && (
+                <button type="button" class="filter-btn" data-tab="site" role="tab">
+                  Home / CV / Contact
+                </button>
+              )}
+              {admin && (
+                <button type="button" class="filter-btn" data-tab="theme" role="tab">
+                  Theme &amp; Layout
+                </button>
+              )}
+              {publisher && (
+                <button type="button" class="filter-btn" data-tab="topics" role="tab">
+                  Topics (<span id="countTopics">0</span>)
+                </button>
+              )}
+              {publisher && (
+                <button type="button" class="filter-btn" data-tab="games" role="tab">
+                  Games (<span id="countGames">0</span>)
+                </button>
+              )}
+              {moderator && (
+                <button type="button" class="filter-btn" data-tab="comments" role="tab">
+                  Comments (<span id="countComments">0</span>)
+                </button>
+              )}
+              {moderator && (
+                <button type="button" class="filter-btn" data-tab="feedback" role="tab">
+                  Feedback (<span id="countFeedback">0</span>)
+                </button>
+              )}
+              {moderator && (
+                <button type="button" class="filter-btn" data-tab="users" role="tab">
+                  Users &amp; Roles (<span id="countUsers">0</span>)
+                </button>
+              )}
+              {admin && (
+                <button type="button" class="filter-btn" data-tab="audit" role="tab">
+                  Audit Log (<span id="countAudit">0</span>)
+                </button>
+              )}
+            </div>
+
+            <div id="studioStatus" class="game-status" style="display: none; margin-bottom: 18px;" role="status"></div>
+
+            {/* PAGES TAB */}
+            {canCreateContent && (
+              <div class="studio-pane" data-pane="pages" hidden>
+                <div class="studio-two-col">
+                  <form class="game-panel" id="pageForm">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                      <h2 style="font-size: 1.1rem; margin: 0;" id="pageFormHeading">Create or Edit Page</h2>
+                      <button type="button" class="icon-btn" id="pageResetBtn">New Page</button>
+                    </div>
+                    <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0;">
+                      Build hierarchical sections like <code>kids</code> and <code>kids/jake</code>, assign a page owner,
+                      add photo galleries, and link blog posts directly onto the page.
+                    </p>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Page Title</span>
+                        <input type="text" id="pageTitle" class="chat-input" required maxlength="120" placeholder="e.g. Jake" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Parent Page (Optional)</span>
+                        <select id="pageParent" class="chat-input">
+                          <option value="">(Top-level page)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Path / Slug (Auto if blank)</span>
+                        <input type="text" id="pageSlug" class="chat-input" maxlength="140" placeholder="kids/jake" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Navigation Label (Optional)</span>
+                        <input type="text" id="pageNavLabel" class="chat-input" maxlength="40" placeholder="Jake" />
+                      </label>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Status</span>
+                        <select id="pageStatus" class="chat-input">
+                          <option value="published">Published</option>
+                          <option value="draft">Draft</option>
+                        </select>
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Nav Sort Order</span>
+                        <input type="number" id="pageNavOrder" class="chat-input" value="100" min="0" max="999" />
+                      </label>
+                    </div>
+
+                    {admin && (
+                      <label class="field-group">
+                        <span class="field-label">Assigned Page Owner</span>
+                        <select id="pageOwner" class="chat-input">
+                          <option value="">(No dedicated owner)</option>
+                        </select>
+                      </label>
+                    )}
+
+                    <div style="display: flex; flex-wrap: wrap; gap: 18px;">
+                      <label class="studio-check">
+                        <input type="checkbox" id="pageShowInNav" checked />
+                        <span>Show in site navigation menu</span>
+                      </label>
+                      <label class="studio-check">
+                        <input type="checkbox" id="pageAllowComments" checked />
+                        <span>Allow signed-in comments</span>
+                      </label>
+                    </div>
+
+                    <label class="field-group">
+                      <span class="field-label">Cover Image URL (Optional)</span>
+                      <input type="text" id="pageCover" class="chat-input" maxlength="300" placeholder="/api/media/... or /images/..." />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Short Description</span>
+                      <input type="text" id="pageDesc" class="chat-input" maxlength="300" placeholder="Shown under the page heading and on parent cards..." />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Page Content (Markdown, supports ![alt](url) images)</span>
+                      <textarea id="pageBody" class="chat-input contact-textarea" rows="8" placeholder="## Welcome&#10;&#10;Write text, links, and embedded pictures here..."></textarea>
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Photo Gallery (One per line: URL | Caption)</span>
+                      <textarea id="pageGallery" class="chat-input contact-textarea mono" rows="4" placeholder="/api/media/img_123 | First soccer goal&#10;/api/media/img_456 | Beach day"></textarea>
+                    </label>
+
+                    <div>
+                      <button type="submit" class="btn btn-primary" id="pageSaveBtn">[ Save Page ]</button>
+                    </div>
+                  </form>
+
+                  <div class="game-panel">
+                    <h2 style="font-size: 1.05rem; margin: 0;">Managed Pages</h2>
+                    <div class="studio-list" id="pagesAdminList"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* PICTURES / MEDIA TAB */}
+            {canCreateContent && (
+              <div class="studio-pane" data-pane="media" hidden>
+                <div class="studio-two-col">
+                  <form class="game-panel" id="mediaForm">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Upload Picture</h2>
+                    <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0;">
+                      JPG, PNG, WebP, or GIF up to 2 MB. SVG uploads are blocked for security. Once uploaded, copy the
+                      URL or Markdown snippet into any page, blog post, gallery, or favicon.
+                    </p>
+                    <label class="field-group">
+                      <span class="field-label">Image File</span>
+                      <input type="file" id="mediaFile" class="chat-input" accept="image/jpeg,image/png,image/webp,image/gif" required />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Caption (Optional)</span>
+                      <input type="text" id="mediaCaption" class="chat-input" maxlength="200" placeholder="Short description of this picture" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Tag to Page (Optional)</span>
+                      <select id="mediaPageSlug" class="chat-input">
+                        <option value="">(General site media)</option>
+                      </select>
+                    </label>
+                    <div>
+                      <button type="submit" class="btn btn-primary" id="mediaUploadBtn">[ Upload Picture ]</button>
+                    </div>
+                  </form>
+
+                  <div class="game-panel">
+                    <h2 style="font-size: 1.05rem; margin: 0;">Uploaded Pictures</h2>
+                    <div class="media-grid" id="mediaAdminList"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* BLOG POSTS TAB */}
+            {canCreateContent && (
+              <div class="studio-pane" data-pane="posts" hidden>
+                <div class="studio-two-col">
+                  <form class="game-panel" id="postForm">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                      <h2 style="font-size: 1.1rem; margin: 0;" id="postFormHeading">Publish Blog Post</h2>
+                      <button type="button" class="icon-btn" id="postResetBtn">New Post</button>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Title</span>
+                        <input type="text" id="postTitle" class="chat-input" required maxlength="140" placeholder="Article title" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Slug (Auto if blank)</span>
+                        <input type="text" id="postSlug" class="chat-input" maxlength="100" placeholder="my-article-slug" />
+                      </label>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Topic</span>
+                        <select id="postTopic" class="chat-input"></select>
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Attach to Page (Optional)</span>
+                        <select id="postPageSlug" class="chat-input">
+                          <option value="">(Main Blog only)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Category Tag</span>
+                        <input type="text" id="postCategory" class="chat-input" value="Field Note" maxlength="48" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Status</span>
+                        <select id="postStatus" class="chat-input">
+                          <option value="published">Published</option>
+                          <option value="draft">Draft</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label class="field-group">
+                      <span class="field-label">Cover Image URL (Optional)</span>
+                      <input type="text" id="postCover" class="chat-input" placeholder="/api/media/... or /images/ai-systems.jpg" maxlength="300" />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Summary</span>
+                      <input type="text" id="postDesc" class="chat-input" required maxlength="300" placeholder="One or two sentence summary..." />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Body (Markdown, supports ![alt](url) images)</span>
+                      <textarea id="postBody" class="chat-input contact-textarea" rows="10" required placeholder="## Heading&#10;&#10;Write your article in Markdown..."></textarea>
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Callout Note (Optional)</span>
+                      <input type="text" id="postCallout" class="chat-input" maxlength="500" placeholder="Optional closing takeaway box..." />
+                    </label>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                      <button type="submit" class="btn btn-primary" id="postSaveBtn">[ Save &amp; Publish ]</button>
+                    </div>
+                  </form>
+
+                  <div class="game-panel">
+                    <h2 style="font-size: 1.05rem; margin: 0;">Published &amp; Draft Posts</h2>
+                    <div class="studio-list" id="postsAdminList"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CORE SITE PAGES TAB (HOME / CV / CONTACT) */}
+            {admin && (
+              <div class="studio-pane" data-pane="site" hidden>
+                <div class="filter-bar" id="siteSubTabs" style="margin-bottom: 16px;">
+                  <button type="button" class="filter-btn active" data-site-sub="home">Home Page</button>
+                  <button type="button" class="filter-btn" data-site-sub="cv">CV Page</button>
+                  <button type="button" class="filter-btn" data-site-sub="contact">Contact Page</button>
+                </div>
+
+                {/* HOME EDITOR */}
+                <form class="game-panel site-sub-pane" data-site-pane="home" id="homeConfigForm">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Edit Home Page</h2>
+                    <button type="button" class="studio-btn danger" id="homeResetBtn">Reset Home to Defaults</button>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Display Name</span>
+                      <input type="text" id="homeName" class="chat-input" required />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Location</span>
+                      <input type="text" id="homeLocation" class="chat-input" required />
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Hero Badge</span>
+                      <input type="text" id="homeHeroBadge" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Coordinates / Sub-badge</span>
+                      <input type="text" id="homeCoords" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Hero Banner Image URL</span>
+                      <input type="text" id="homeHeroImage" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Avatar Image URL</span>
+                      <input type="text" id="homeAvatar" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Tagline</span>
+                    <input type="text" id="homeTagline" class="chat-input" />
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">Headline</span>
+                    <input type="text" id="homeHeadline" class="chat-input" />
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">About Me Paragraphs (Separate paragraphs with a blank line)</span>
+                    <textarea id="homeAbout" class="chat-input contact-textarea" rows="6"></textarea>
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">Off-Duty Section Label</span>
+                    <input type="text" id="homeOffDutySub" class="chat-input" />
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">Off-Duty Paragraphs (Separate paragraphs with a blank line)</span>
+                    <textarea id="homeOffDuty" class="chat-input contact-textarea" rows="5"></textarea>
+                  </label>
+
+                  <div>
+                    <button type="submit" class="btn btn-primary">[ Save Home Page ]</button>
+                  </div>
+                </form>
+
+                {/* CV EDITOR */}
+                <form class="game-panel site-sub-pane" data-site-pane="cv" id="cvConfigForm" hidden>
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Edit CV Page</h2>
+                    <button type="button" class="studio-btn danger" id="cvResetBtn">Reset CV to Defaults</button>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Full Name</span>
+                      <input type="text" id="cvName" class="chat-input" required />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Location</span>
+                      <input type="text" id="cvLocation" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Tagline</span>
+                      <input type="text" id="cvTagline" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Avatar Image URL</span>
+                      <input type="text" id="cvAvatar" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Executive Summary</span>
+                    <textarea id="cvSummary" class="chat-input contact-textarea" rows="4"></textarea>
+                  </label>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Core Capabilities (One per line)</span>
+                      <textarea id="cvCapabilities" class="chat-input contact-textarea" rows="6"></textarea>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Certifications (One per line)</span>
+                      <textarea id="cvCerts" class="chat-input contact-textarea" rows="6"></textarea>
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Education Degree</span>
+                      <input type="text" id="cvEduDegree" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Institution</span>
+                      <input type="text" id="cvEduInstitution" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Honors</span>
+                    <input type="text" id="cvEduHonors" class="chat-input" />
+                  </label>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Military Branch</span>
+                      <input type="text" id="cvMilBranch" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Military Role</span>
+                      <input type="text" id="cvMilRole" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Military Location</span>
+                      <input type="text" id="cvMilLocation" class="chat-input" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Military Detail</span>
+                      <input type="text" id="cvMilDetail" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Experience Entries (JSON array of role objects)</span>
+                    <textarea id="cvExperienceJson" class="chat-input contact-textarea mono" rows="10"></textarea>
+                  </label>
+
+                  <div>
+                    <button type="submit" class="btn btn-primary">[ Save CV Page ]</button>
+                  </div>
+                </form>
+
+                {/* CONTACT EDITOR */}
+                <form class="game-panel site-sub-pane" data-site-pane="contact" id="contactConfigForm" hidden>
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Edit Contact Page</h2>
+                    <button type="button" class="studio-btn danger" id="contactResetBtn">Reset Contact to Defaults</button>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Page Heading</span>
+                      <input type="text" id="contactHeading" class="chat-input" required />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Header Sub-label</span>
+                      <input type="text" id="contactSub" class="chat-input" />
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Form Card Heading</span>
+                    <input type="text" id="contactIntroHeading" class="chat-input" />
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">Form Intro Text</span>
+                    <textarea id="contactIntroText" class="chat-input contact-textarea" rows="3"></textarea>
+                  </label>
+
+                  <div style="display: flex; flex-wrap: wrap; gap: 18px;">
+                    <label class="studio-check">
+                      <input type="checkbox" id="contactEnableEmail" checked />
+                      <span>Enable Email delivery button</span>
+                    </label>
+                    <label class="studio-check">
+                      <input type="checkbox" id="contactEnableWhatsApp" checked />
+                      <span>Enable WhatsApp delivery button</span>
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Sidebar Heading</span>
+                    <input type="text" id="contactElsewhereHeading" class="chat-input" />
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">Sidebar Text</span>
+                    <textarea id="contactElsewhereText" class="chat-input contact-textarea" rows="3"></textarea>
+                  </label>
+
+                  <label class="field-group">
+                    <span class="field-label">External Links (One per line: Label | URL)</span>
+                    <textarea id="contactLinks" class="chat-input contact-textarea mono" rows="5"></textarea>
+                  </label>
+
+                  <div>
+                    <button type="submit" class="btn btn-primary">[ Save Contact Page ]</button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* THEME & LAYOUT TAB */}
+            {admin && (
+              <div class="studio-pane" data-pane="theme" hidden>
+                <form class="game-panel" id="themeConfigForm">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div>
+                      <h2 style="font-size: 1.15rem; margin: 0;">Theme, Favicon, Fonts &amp; Layout</h2>
+                      <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 4px 0 0;">
+                        Every setting is validated against strict server-side allowlists (hex colors, Google Font
+                        presets, and local or uploaded favicons) with zero raw CSS or script injection.
+                      </p>
+                    </div>
+                    <button type="button" class="studio-btn danger" id="themeResetBtn">Reset Appearance</button>
+                  </div>
+
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                    <span class="mono" style="font-size: 0.72rem; color: var(--text-muted);">QUICK PRESETS:</span>
+                    <button type="button" class="studio-btn" data-preset="ukraine">Ukraine Blue &amp; Gold</button>
+                    <button type="button" class="studio-btn" data-preset="emerald">Emerald Slate</button>
+                    <button type="button" class="studio-btn" data-preset="editorial">Warm Editorial</button>
+                    <button type="button" class="studio-btn" data-preset="cobalt">Crisp Cobalt</button>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Site Brand Name (Navbar)</span>
+                      <input type="text" id="appBrandName" class="chat-input" maxlength="48" required />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Default Theme (New Visitors)</span>
+                      <select id="appDefaultTheme" class="chat-input">
+                        <option value="dark">Dark Mode</option>
+                        <option value="light">Light Mode</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <label class="field-group">
+                    <span class="field-label">Favicon URL (Must be /favicon.svg, /images/..., or /api/media/...)</span>
+                    <input type="text" id="appFavicon" class="chat-input mono" maxlength="200" placeholder="/favicon.svg" />
+                  </label>
+
+                  <div class="theme-color-grid">
+                    <label class="field-group">
+                      <span class="field-label">Primary Accent</span>
+                      <div class="color-pair">
+                        <input type="color" id="appAccentPicker" class="color-swatch" />
+                        <input type="text" id="appAccent" class="chat-input mono" maxlength="7" />
+                      </div>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Warm / Secondary Accent</span>
+                      <div class="color-pair">
+                        <input type="color" id="appWarmPicker" class="color-swatch" />
+                        <input type="text" id="appWarm" class="chat-input mono" maxlength="7" />
+                      </div>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Dark Mode Base</span>
+                      <div class="color-pair">
+                        <input type="color" id="appDarkBgPicker" class="color-swatch" />
+                        <input type="text" id="appDarkBg" class="chat-input mono" maxlength="7" />
+                      </div>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Light Mode Base</span>
+                      <div class="color-pair">
+                        <input type="color" id="appLightBgPicker" class="color-swatch" />
+                        <input type="text" id="appLightBg" class="chat-input mono" maxlength="7" />
+                      </div>
+                    </label>
+                  </div>
+
+                  <div class="theme-three-col">
+                    <label class="field-group">
+                      <span class="field-label">Body Font</span>
+                      <select id="appBodyFont" class="chat-input">
+                        <option value="inter">Inter (Clean Sans)</option>
+                        <option value="plus-jakarta">Plus Jakarta Sans</option>
+                        <option value="ibm-plex">IBM Plex Sans</option>
+                        <option value="source-serif">Source Serif 4 (Editorial)</option>
+                        <option value="merriweather">Merriweather (Classic Serif)</option>
+                        <option value="system">System UI (Zero Webfont)</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Heading Font</span>
+                      <select id="appHeadingFont" class="chat-input">
+                        <option value="same">Match Body Font</option>
+                        <option value="space-grotesk">Space Grotesk</option>
+                        <option value="fraunces">Fraunces (Editorial Serif)</option>
+                        <option value="playfair">Playfair Display</option>
+                        <option value="jetbrains-mono">JetBrains Mono</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Monospace Font</span>
+                      <select id="appMonoFont" class="chat-input">
+                        <option value="jetbrains-mono">JetBrains Mono</option>
+                        <option value="fira-code">Fira Code</option>
+                        <option value="ibm-plex-mono">IBM Plex Mono</option>
+                        <option value="system-mono">System Monospace</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="theme-three-col">
+                    <label class="field-group">
+                      <span class="field-label">Page Width</span>
+                      <select id="appLayoutWidth" class="chat-input">
+                        <option value="narrow">Narrow (940px Reading)</option>
+                        <option value="standard">Standard (1140px Balanced)</option>
+                        <option value="wide">Wide (1340px Expansive)</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Corner Style</span>
+                      <select id="appRadiusStyle" class="chat-input">
+                        <option value="sharp">Sharp / Technical</option>
+                        <option value="balanced">Balanced (Default)</option>
+                        <option value="rounded">Soft / Rounded</option>
+                      </select>
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Navigation Alignment</span>
+                      <select id="appNavStyle" class="chat-input">
+                        <option value="center">Centered Links</option>
+                        <option value="left">Left-Aligned Links</option>
+                        <option value="spread">Right-Aligned Links</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="contact-row-two">
+                    <label class="field-group">
+                      <span class="field-label">Footer Left Text</span>
+                      <input type="text" id="appFooterLeft" class="chat-input" maxlength="80" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Footer Right Text</span>
+                      <input type="text" id="appFooterRight" class="chat-input" maxlength="80" />
+                    </label>
+                  </div>
+
+                  <div>
+                    <span class="field-label" style="display: block; margin-bottom: 8px;">Home Page Sections</span>
+                    <div style="display: flex; flex-wrap: wrap; gap: 16px;">
+                      <label class="studio-check">
+                        <input type="checkbox" id="appShowHighlights" checked />
+                        <span>Spotlight Cards</span>
+                      </label>
+                      <label class="studio-check">
+                        <input type="checkbox" id="appShowThroughline" checked />
+                        <span>The Throughline</span>
+                      </label>
+                      <label class="studio-check">
+                        <input type="checkbox" id="appShowProjects" checked />
+                        <span>Projects &amp; GitHub Lab</span>
+                      </label>
+                      <label class="studio-check">
+                        <input type="checkbox" id="appShowBlog" checked />
+                        <span>Latest Blog Posts</span>
+                      </label>
+                      <label class="studio-check">
+                        <input type="checkbox" id="appShowOffDuty" checked />
+                        <span>Roots, Off-Duty &amp; Contact</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <button type="submit" class="btn btn-primary">[ Save Theme &amp; Layout ]</button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {/* TOPICS TAB */}
+            {publisher && (
+              <div class="studio-pane" data-pane="topics" hidden>
+                <div class="studio-two-col">
+                  <form class="game-panel" id="topicForm">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Create or Update Topic</h2>
+                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0;">
+                      Topics appear as filter tabs on the Blog (for example, Current Events or Field Notes &amp; Essays).
+                    </p>
+                    <label class="field-group">
+                      <span class="field-label">Topic Name</span>
+                      <input type="text" id="topicName" class="chat-input" required maxlength="64" placeholder="e.g. AI Engineering" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Description</span>
+                      <input type="text" id="topicDesc" class="chat-input" maxlength="200" placeholder="Short description of this topic" />
+                    </label>
+                    <label class="field-group">
+                      <span class="field-label">Sort Order</span>
+                      <input type="number" id="topicOrder" class="chat-input" value="50" min="0" max="999" />
+                    </label>
+                    <div>
+                      <button type="submit" class="btn btn-primary">[ Save Topic ]</button>
+                    </div>
+                  </form>
+
+                  <div class="game-panel">
+                    <h2 style="font-size: 1.05rem; margin: 0;">Active Blog Topics</h2>
+                    <div class="studio-list" id="topicsAdminList"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* GAMES TAB */}
+            {publisher && (
+              <div class="studio-pane" data-pane="games" hidden>
+                <div class="studio-two-col">
+                  <form class="game-panel" id="gameForm">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                      <h2 style="font-size: 1.1rem; margin: 0;" id="gameFormHeading">Publish Arcade Game</h2>
+                      <div style="display: flex; gap: 8px;">
+                        <button type="button" class="icon-btn" id="gameTemplateBtn">Load Starter Template</button>
+                        <button type="button" class="icon-btn" id="gameResetBtn">New Game</button>
+                      </div>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Game Title</span>
+                        <input type="text" id="gameTitle" class="chat-input" required maxlength="80" placeholder="Reaction Sprint" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Slug (Auto if blank)</span>
+                        <input type="text" id="gameSlug" class="chat-input" maxlength="80" placeholder="reaction-sprint" />
+                      </label>
+                    </div>
+
+                    <div class="contact-row-two">
+                      <label class="field-group">
+                        <span class="field-label">Kicker</span>
+                        <input type="text" id="gameKicker" class="chat-input" value="ARCADE · PUBLISHER RELEASE" maxlength="60" />
+                      </label>
+                      <label class="field-group">
+                        <span class="field-label">Status</span>
+                        <select id="gameStatus" class="chat-input">
+                          <option value="published">Published</option>
+                          <option value="draft">Draft</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label class="field-group">
+                      <span class="field-label">Description</span>
+                      <input type="text" id="gameDesc" class="chat-input" required maxlength="260" placeholder="Short description shown on the Arcade card..." />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Cover Image URL (Optional)</span>
+                      <input type="text" id="gameCover" class="chat-input" placeholder="/images/arcade-lab.jpg" maxlength="300" />
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">How to Play (Optional)</span>
+                      <textarea id="gameInstructions" class="chat-input contact-textarea" rows="3" placeholder="Keyboard controls or scoring rules..."></textarea>
+                    </label>
+
+                    <label class="field-group">
+                      <span class="field-label">Self-Contained HTML/CSS/JS Bundle (Runs in sandboxed iframe)</span>
+                      <textarea id="gameHtml" class="chat-input contact-textarea mono" rows="10" required placeholder="<!doctype html>..."></textarea>
+                    </label>
+
+                    <div>
+                      <button type="submit" class="btn btn-primary" id="gameSaveBtn">[ Save &amp; Publish Game ]</button>
+                    </div>
+                  </form>
+
+                  <div class="game-panel">
+                    <h2 style="font-size: 1.05rem; margin: 0;">Publisher Games</h2>
+                    <div class="studio-list" id="gamesAdminList"></div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* COMMENTS TAB */}
+            {moderator && (
+              <div class="studio-pane" data-pane="comments" hidden>
+                <div class="studio-list" id="commentsAdminList"></div>
+              </div>
+            )}
+
+            {/* FEEDBACK TAB */}
+            {moderator && (
+              <div class="studio-pane" data-pane="feedback" hidden>
+                <div class="studio-list" id="feedbackAdminList"></div>
+              </div>
+            )}
+
+            {/* USERS TAB */}
+            {moderator && (
+              <div class="studio-pane" data-pane="users" hidden>
+                <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 14px;">
+                  {admin
+                    ? 'Assign roles (user, moderator, publisher, admin) or ban/unban any non-admin account. You can also assign any user as the owner of a custom page in the Pages tab.'
+                    : 'Moderators can ban or unban standard user accounts to keep discussions clean.'}
+                </p>
+                <div class="studio-list" id="usersAdminList"></div>
+              </div>
+            )}
+
+            {/* AUDIT LOG TAB */}
+            {admin && (
+              <div class="studio-pane" data-pane="audit" hidden>
+                <div class="studio-list" id="auditAdminList"></div>
+              </div>
+            )}
+          </div>
+        )
+      }
+    </section>
+  </main>
+
+  <style is:global>
+    .studio-two-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .studio-two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .theme-color-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .theme-three-col {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .theme-color-grid,
+      .theme-three-col {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .theme-color-grid,
+      .theme-three-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .color-pair {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-swatch {
+      width: 40px;
+      height: 38px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      cursor: pointer;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .studio-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .studio-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .media-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .media-thumb {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      background: var(--bg-elevated);
+      display: block;
+    }
+
+    .media-meta {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.76rem;
+    }
+
+    .studio-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .studio-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .studio-card-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .studio-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color var(--transition), color var(--transition);
+    }
+
+    .studio-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .studio-btn.danger:hover {
+      border-color: var(--accent-warm);
+      color: var(--accent-warm);
+    }
+
+    .studio-empty {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      padding: 18px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      text-align: center;
+    }
+  </style>
+
+  <script is:inline>
+    (function () {
+      'use strict';
+
+      var signInBtn = document.getElementById('adminSignInBtn');
+      if (signInBtn) {
+        signInBtn.addEventListener('click', function () {
+          if (window.SiteAuth) window.SiteAuth.openModal('Sign in to access the Studio.');
+        });
+      }
+
+      var root = document.getElementById('studioRoot');
+      if (!root) return;
+
+      var isAdmin = root.getAttribute('data-is-admin') === 'true';
+      var statusEl = document.getElementById('studioStatus');
+      var tabBtns = Array.prototype.slice.call(document.querySelectorAll('#studioTabs [data-tab]'));
+      var panes = Array.prototype.slice.call(document.querySelectorAll('.studio-pane'));
+      var params = new URLSearchParams(window.location.search);
+      var pendingEditSlug = params.get('edit') || '';
+      var initialTab = params.get('tab') || '';
+
+      var state = {
+        viewer: null,
+        comments: [],
+        feedback: [],
+        users: [],
+        topics: [],
+        posts: [],
+        games: [],
+        pages: [],
+        media: [],
+        siteConfig: null,
+        auditLog: [],
+      };
+
+      function showStatus(msg, isError) {
+        if (!statusEl) return;
+        statusEl.style.display = 'block';
+        statusEl.textContent = msg;
+        statusEl.style.borderColor = isError ? 'var(--accent-warm-border)' : 'var(--gate-pass-border)';
+        statusEl.style.color = isError ? 'var(--accent-warm)' : 'var(--gate-pass)';
+      }
+
+      function setActiveTab(name) {
+        var matched = false;
+        tabBtns.forEach(function (btn) {
+          var active = btn.getAttribute('data-tab') === name;
+          if (active) matched = true;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', String(active));
+        });
+        if (!matched && tabBtns.length > 0) {
+          name = tabBtns[0].getAttribute('data-tab') || '';
+          tabBtns[0].classList.add('active');
+          tabBtns[0].setAttribute('aria-selected', 'true');
+        }
+        panes.forEach(function (p) {
+          p.hidden = p.getAttribute('data-pane') !== name;
+        });
+      }
+
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setActiveTab(btn.getAttribute('data-tab') || '');
+        });
+      });
+
+      if (tabBtns.length > 0) {
+        setActiveTab(initialTab || tabBtns[0].getAttribute('data-tab') || '');
+      }
+
+      // Site sub-tabs (Home / CV / Contact)
+      var siteSubBtns = Array.prototype.slice.call(document.querySelectorAll('#siteSubTabs [data-site-sub]'));
+      var siteSubPanes = Array.prototype.slice.call(document.querySelectorAll('.site-sub-pane'));
+      siteSubBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-site-sub');
+          siteSubBtns.forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          siteSubPanes.forEach(function (p) {
+            p.hidden = p.getAttribute('data-site-pane') !== target;
+          });
+        });
+      });
+
+      function fmtDate(iso) {
+        try {
+          return new Date(iso).toLocaleString();
+        } catch {
+          return iso || '';
+        }
+      }
+
+      function setCount(id, n) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = String(n);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showStatus('Copied ' + label + ' to clipboard.', false);
+          });
+        } else {
+          window.prompt('Copy ' + label + ':', text);
+        }
+      }
+
+      function populatePageSelectors() {
+        var parentSel = document.getElementById('pageParent');
+        var mediaPageSel = document.getElementById('mediaPageSlug');
+        var postPageSel = document.getElementById('postPageSlug');
+        var pages = state.pages || [];
+
+        if (parentSel) {
+          var prevParent = parentSel.value;
+          parentSel.innerHTML = '<option value="">(Top-level page)</option>';
+          pages.forEach(function (p) {
+            var opt = document.createElement('option');
+            opt.value = p.slug;
+            opt.textContent = '/' + p.slug + ' (' + p.title + ')';
+            parentSel.appendChild(opt);
+          });
+          parentSel.value = prevParent;
+        }
+
+        if (mediaPageSel) {
+          var prevMedia = mediaPageSel.value;
+          mediaPageSel.innerHTML = '<option value="">(General site media)</option>';
+          pages.forEach(function (p) {
+            var opt = document.createElement('option');
+            opt.value = p.slug;
+            opt.textContent = '/' + p.slug + ' (' + p.title + ')';
+            mediaPageSel.appendChild(opt);
+          });
+          mediaPageSel.value = prevMedia;
+        }
+
+        if (postPageSel) {
+          var prevPost = postPageSel.value;
+          postPageSel.innerHTML = '<option value="">(Main Blog only)</option>';
+          pages.forEach(function (p) {
+            var opt = document.createElement('option');
+            opt.value = p.slug;
+            opt.textContent = 'Show on /' + p.slug + ' (' + p.title + ')';
+            postPageSel.appendChild(opt);
+          });
+          postPageSel.value = prevPost;
+        }
+      }
+
+      function populateOwnerSelector() {
+        var ownerSel = document.getElementById('pageOwner');
+        if (!ownerSel) return;
+        var prev = ownerSel.value;
+        ownerSel.innerHTML = '<option value="">(No dedicated owner)</option>';
+        (state.users || []).forEach(function (u) {
+          var opt = document.createElement('option');
+          opt.value = u.id;
+          opt.textContent = u.name + (u.email ? ' (' + u.email + ')' : '') + ' [' + u.role + ']';
+          ownerSel.appendChild(opt);
+        });
+        ownerSel.value = prev;
+      }
+
+      function loadPageIntoForm(p) {
+        document.getElementById('pageTitle').value = p.title || '';
+        document.getElementById('pageParent').value = p.parent_slug || '';
+        document.getElementById('pageSlug').value = p.slug || '';
+        document.getElementById('pageNavLabel').value = p.nav_label || '';
+        document.getElementById('pageStatus').value = p.status || 'published';
+        document.getElementById('pageNavOrder').value = String(p.nav_order != null ? p.nav_order : 100);
+        document.getElementById('pageShowInNav').checked = Boolean(p.show_in_nav);
+        document.getElementById('pageAllowComments').checked = p.allow_comments !== 0;
+        document.getElementById('pageCover').value = p.cover_image || '';
+        document.getElementById('pageDesc').value = p.description || '';
+        document.getElementById('pageBody').value = p.body_md || '';
+        var ownerSel = document.getElementById('pageOwner');
+        if (ownerSel) ownerSel.value = p.owner_id || '';
+
+        var galleryLines = [];
+        try {
+          var parsed = JSON.parse(p.gallery_json || '[]');
+          if (Array.isArray(parsed)) {
+            galleryLines = parsed.map(function (item) {
+              return item.caption ? item.url + ' | ' + item.caption : item.url;
+            });
+          }
+        } catch {}
+        document.getElementById('pageGallery').value = galleryLines.join('\n');
+        document.getElementById('pageFormHeading').textContent = 'Edit Page: /' + p.slug;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderPages() {
+        var el = document.getElementById('pagesAdminList');
+        var pages = state.pages || [];
+        setCount('countPages', pages.length);
+        populatePageSelectors();
+        if (!el) return;
+        el.innerHTML = '';
+        if (pages.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No custom pages yet. Create one like "kids" or "kids/jake".</div>';
+          return;
+        }
+        pages.forEach(function (p) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(p.title) +
+            '</strong> <span class="auth-role-badge">' +
+            escapeHtml(p.status) +
+            '</span>' +
+            (p.show_in_nav ? ' <span class="auth-role-badge role-publisher">in nav</span>' : '') +
+            '<div class="mono" style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">/' +
+            escapeHtml(p.slug) +
+            (p.owner_name ? ' · Owner: ' + escapeHtml(p.owner_name) : '') +
+            '</div>';
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var viewLink = document.createElement('a');
+          viewLink.className = 'studio-btn';
+          viewLink.href = '/' + p.slug;
+          viewLink.textContent = 'Open';
+          actions.appendChild(viewLink);
+
+          var editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'studio-btn';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', function () {
+            loadPageIntoForm(p);
+          });
+          actions.appendChild(editBtn);
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete page /' + p.slug + '?')) return;
+            var res = await fetch('/api/admin/pages?slug=' + encodeURIComponent(p.slug), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+          actions.appendChild(delBtn);
+
+          head.appendChild(left);
+          head.appendChild(actions);
+          card.appendChild(head);
+          el.appendChild(card);
+        });
+
+        if (pendingEditSlug) {
+          var found = pages.find(function (p) {
+            return p.slug === pendingEditSlug;
+          });
+          if (found) {
+            setActiveTab('pages');
+            loadPageIntoForm(found);
+            pendingEditSlug = '';
+          }
+        }
+      }
+
+      function renderMedia() {
+        var el = document.getElementById('mediaAdminList');
+        var list = state.media || [];
+        setCount('countMedia', list.length);
+        if (!el) return;
+        el.innerHTML = '';
+        if (list.length === 0) {
+          el.innerHTML = '<div class="studio-empty" style="grid-column: 1 / -1;">No uploaded pictures yet.</div>';
+          return;
+        }
+        list.forEach(function (m) {
+          var url = '/api/media/' + m.id;
+          var card = document.createElement('div');
+          card.className = 'media-card';
+
+          var img = document.createElement('img');
+          img.className = 'media-thumb';
+          img.src = url;
+          img.alt = m.caption || m.filename;
+          img.loading = 'lazy';
+          card.appendChild(img);
+
+          var meta = document.createElement('div');
+          meta.className = 'media-meta';
+
+          var title = document.createElement('div');
+          title.style.fontWeight = '600';
+          title.style.wordBreak = 'break-word';
+          title.textContent = m.caption || m.filename;
+          meta.appendChild(title);
+
+          var sub = document.createElement('div');
+          sub.className = 'mono';
+          sub.style.fontSize = '0.68rem';
+          sub.style.color = 'var(--text-muted)';
+          sub.textContent =
+            Math.round((m.size_bytes || 0) / 1024) +
+            ' KB' +
+            (m.page_slug ? ' · /' + m.page_slug : '');
+          meta.appendChild(sub);
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var copyUrlBtn = document.createElement('button');
+          copyUrlBtn.type = 'button';
+          copyUrlBtn.className = 'studio-btn';
+          copyUrlBtn.textContent = 'Copy URL';
+          copyUrlBtn.addEventListener('click', function () {
+            copyText(url, 'image URL');
+          });
+          actions.appendChild(copyUrlBtn);
+
+          var copyMdBtn = document.createElement('button');
+          copyMdBtn.type = 'button';
+          copyMdBtn.className = 'studio-btn';
+          copyMdBtn.textContent = 'MD';
+          copyMdBtn.addEventListener('click', function () {
+            var alt = (m.caption || m.filename).replace(/[\[\]]/g, '');
+            copyText('![' + alt + '](' + url + ')', 'Markdown image');
+          });
+          actions.appendChild(copyMdBtn);
+
+          if (isAdmin) {
+            var favBtn = document.createElement('button');
+            favBtn.type = 'button';
+            favBtn.className = 'studio-btn';
+            favBtn.textContent = 'Favicon';
+            favBtn.addEventListener('click', function () {
+              var favInput = document.getElementById('appFavicon');
+              if (favInput) favInput.value = url;
+              setActiveTab('theme');
+              showStatus('Favicon URL filled in Theme & Layout. Click Save Theme & Layout to apply.', false);
+            });
+            actions.appendChild(favBtn);
+          }
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Del';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete picture "' + m.filename + '"?')) return;
+            var res = await fetch('/api/media?id=' + encodeURIComponent(m.id), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+          actions.appendChild(delBtn);
+
+          meta.appendChild(actions);
+          card.appendChild(meta);
+          el.appendChild(card);
+        });
+      }
+
+      function populateSiteForms() {
+        var cfg = state.siteConfig;
+        if (!cfg) return;
+
+        if (cfg.home) {
+          var h = cfg.home;
+          document.getElementById('homeName').value = h.name || '';
+          document.getElementById('homeLocation').value = h.location || '';
+          document.getElementById('homeHeroBadge').value = h.heroBadge || '';
+          document.getElementById('homeCoords').value = h.coordsLabel || '';
+          document.getElementById('homeHeroImage').value = h.heroImage || '';
+          document.getElementById('homeAvatar').value = h.avatarPath || '';
+          document.getElementById('homeTagline').value = h.tagline || '';
+          document.getElementById('homeHeadline').value = h.headline || '';
+          document.getElementById('homeAbout').value = (h.aboutMeParagraphs || []).join('\n\n');
+          document.getElementById('homeOffDutySub').value = h.offDutySub || '';
+          document.getElementById('homeOffDuty').value = (h.offDutyParagraphs || []).join('\n\n');
+        }
+
+        if (cfg.cv) {
+          var c = cfg.cv;
+          document.getElementById('cvName').value = c.name || '';
+          document.getElementById('cvLocation').value = c.location || '';
+          document.getElementById('cvTagline').value = c.tagline || '';
+          document.getElementById('cvAvatar').value = c.avatarPath || '';
+          document.getElementById('cvSummary').value = c.cvSummary || '';
+          document.getElementById('cvCapabilities').value = (c.capabilities || []).join('\n');
+          document.getElementById('cvCerts').value = (c.certifications || []).join('\n');
+          document.getElementById('cvEduDegree').value = c.educationDegree || '';
+          document.getElementById('cvEduInstitution').value = c.educationInstitution || '';
+          document.getElementById('cvEduHonors').value = c.educationHonors || '';
+          document.getElementById('cvMilBranch').value = c.militaryBranch || '';
+          document.getElementById('cvMilRole').value = c.militaryRole || '';
+          document.getElementById('cvMilLocation').value = c.militaryLocation || '';
+          document.getElementById('cvMilDetail').value = c.militaryDetail || '';
+          document.getElementById('cvExperienceJson').value = JSON.stringify(c.experience || [], null, 2);
+        }
+
+        if (cfg.contact) {
+          var ct = cfg.contact;
+          document.getElementById('contactHeading').value = ct.heading || '';
+          document.getElementById('contactSub').value = ct.subLabel || '';
+          document.getElementById('contactIntroHeading').value = ct.introHeading || '';
+          document.getElementById('contactIntroText').value = ct.introText || '';
+          document.getElementById('contactEnableEmail').checked = ct.enableEmail !== false;
+          document.getElementById('contactEnableWhatsApp').checked = ct.enableWhatsApp !== false;
+          document.getElementById('contactElsewhereHeading').value = ct.elsewhereHeading || '';
+          document.getElementById('contactElsewhereText').value = ct.elsewhereText || '';
+          document.getElementById('contactLinks').value = (ct.links || [])
+            .map(function (l) {
+              return l.label + ' | ' + l.href;
+            })
+            .join('\n');
+        }
+
+        if (cfg.appearance) {
+          var a = cfg.appearance;
+          document.getElementById('appBrandName').value = a.brandName || 'justin cook';
+          document.getElementById('appDefaultTheme').value = a.defaultTheme || 'dark';
+          document.getElementById('appFavicon').value = a.faviconUrl || '/favicon.svg';
+          setColorPair('appAccent', a.accentColor || '#38bdf8');
+          setColorPair('appWarm', a.warmAccentColor || '#facc15');
+          setColorPair('appDarkBg', a.darkBgColor || '#090d16');
+          setColorPair('appLightBg', a.lightBgColor || '#f8fafc');
+          document.getElementById('appBodyFont').value = a.bodyFont || 'inter';
+          document.getElementById('appHeadingFont').value = a.headingFont || 'same';
+          document.getElementById('appMonoFont').value = a.monoFont || 'jetbrains-mono';
+          document.getElementById('appLayoutWidth').value = a.layoutWidth || 'standard';
+          document.getElementById('appRadiusStyle').value = a.radiusStyle || 'balanced';
+          document.getElementById('appNavStyle').value = a.navStyle || 'center';
+          document.getElementById('appFooterLeft').value = a.footerLeft || '';
+          document.getElementById('appFooterRight').value = a.footerRight || '';
+          document.getElementById('appShowHighlights').checked = a.showHomeHighlights !== false;
+          document.getElementById('appShowThroughline').checked = a.showHomeThroughline !== false;
+          document.getElementById('appShowProjects').checked = a.showHomeProjects !== false;
+          document.getElementById('appShowBlog').checked = a.showHomeBlog !== false;
+          document.getElementById('appShowOffDuty').checked = a.showHomeOffDuty !== false;
+        }
+      }
+
+      function setColorPair(baseId, hex) {
+        var textEl = document.getElementById(baseId);
+        var pickerEl = document.getElementById(baseId + 'Picker');
+        if (textEl) textEl.value = hex;
+        if (pickerEl && /^#[0-9a-fA-F]{6}$/.test(hex)) pickerEl.value = hex;
+      }
+
+      ['appAccent', 'appWarm', 'appDarkBg', 'appLightBg'].forEach(function (baseId) {
+        var textEl = document.getElementById(baseId);
+        var pickerEl = document.getElementById(baseId + 'Picker');
+        if (textEl && pickerEl) {
+          pickerEl.addEventListener('input', function () {
+            textEl.value = pickerEl.value;
+          });
+          textEl.addEventListener('input', function () {
+            if (/^#[0-9a-fA-F]{6}$/.test(textEl.value.trim())) {
+              pickerEl.value = textEl.value.trim();
+            }
+          });
+        }
+      });
+
+      var PRESETS = {
+        ukraine: { accent: '#38bdf8', warm: '#facc15', dark: '#090d16', light: '#f8fafc', body: 'inter', head: 'same', mono: 'jetbrains-mono', radius: 'balanced' },
+        emerald: { accent: '#34d399', warm: '#fbbf24', dark: '#071312', light: '#f4faf8', body: 'plus-jakarta', head: 'space-grotesk', mono: 'fira-code', radius: 'rounded' },
+        editorial: { accent: '#d97706', warm: '#f59e0b', dark: '#12100e', light: '#faf8f5', body: 'source-serif', head: 'fraunces', mono: 'ibm-plex-mono', radius: 'sharp' },
+        cobalt: { accent: '#60a5fa', warm: '#f472b6', dark: '#0a0f1e', light: '#f8fafc', body: 'ibm-plex', head: 'space-grotesk', mono: 'jetbrains-mono', radius: 'balanced' },
+      };
+
+      Array.prototype.slice.call(document.querySelectorAll('[data-preset]')).forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = PRESETS[btn.getAttribute('data-preset') || ''];
+          if (!p) return;
+          setColorPair('appAccent', p.accent);
+          setColorPair('appWarm', p.warm);
+          setColorPair('appDarkBg', p.dark);
+          setColorPair('appLightBg', p.light);
+          document.getElementById('appBodyFont').value = p.body;
+          document.getElementById('appHeadingFont').value = p.head;
+          document.getElementById('appMonoFont').value = p.mono;
+          document.getElementById('appRadiusStyle').value = p.radius;
+          showStatus('Preset loaded. Click Save Theme & Layout to apply live.', false);
+        });
+      });
+
+      function renderComments() {
+        var el = document.getElementById('commentsAdminList');
+        if (!el) return;
+        setCount('countComments', state.comments.length);
+        el.innerHTML = '';
+        if (state.comments.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No active comments.</div>';
+          return;
+        }
+        state.comments.forEach(function (c) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(c.author_name) +
+            '</strong> <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">on ' +
+            escapeHtml(c.slug) +
+            ' · ' +
+            escapeHtml(fmtDate(c.created_at)) +
+            '</span>';
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete this comment?')) return;
+            var res = await fetch('/api/comments?id=' + encodeURIComponent(c.id), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+          actions.appendChild(delBtn);
+
+          head.appendChild(left);
+          head.appendChild(actions);
+
+          var body = document.createElement('p');
+          body.style.margin = '0';
+          body.style.color = 'var(--text-secondary)';
+          body.style.whiteSpace = 'pre-wrap';
+          body.textContent = c.message;
+
+          card.appendChild(head);
+          card.appendChild(body);
+          el.appendChild(card);
+        });
+      }
+
+      function renderFeedback() {
+        var el = document.getElementById('feedbackAdminList');
+        if (!el) return;
+        setCount('countFeedback', state.feedback.length);
+        el.innerHTML = '';
+        if (state.feedback.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No game feedback yet.</div>';
+          return;
+        }
+        state.feedback.forEach(function (f) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          var tags = [];
+          try { tags = JSON.parse(f.tags_json || '[]'); } catch {}
+
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(f.game_title) +
+            '</strong> (' +
+            escapeHtml(String(f.rating)) +
+            '/5) <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">by ' +
+            escapeHtml(f.author_name) +
+            ' · ' +
+            escapeHtml(fmtDate(f.created_at)) +
+            '</span>';
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete this feedback entry?')) return;
+            var res = await fetch('/api/admin/feedback?id=' + encodeURIComponent(f.id), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+
+          head.appendChild(left);
+          head.appendChild(delBtn);
+          card.appendChild(head);
+
+          if (tags.length > 0 || f.message) {
+            var p = document.createElement('p');
+            p.style.margin = '0';
+            p.style.color = 'var(--text-secondary)';
+            p.textContent = (tags.length ? '[' + tags.join(', ') + '] ' : '') + (f.message || '');
+            card.appendChild(p);
+          }
+          el.appendChild(card);
+        });
+      }
+
+      function renderUsers() {
+        var el = document.getElementById('usersAdminList');
+        populateOwnerSelector();
+        if (!el) return;
+        setCount('countUsers', state.users.length);
+        el.innerHTML = '';
+        if (state.users.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No signed-in users recorded yet.</div>';
+          return;
+        }
+        state.users.forEach(function (u) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(u.name) +
+            '</strong> <span class="auth-role-badge role-' +
+            escapeHtml(u.role) +
+            '">' +
+            escapeHtml(u.role) +
+            '</span>' +
+            (u.banned ? ' <span class="auth-role-badge role-admin">BANNED</span>' : '') +
+            '<div class="mono" style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">' +
+            escapeHtml(u.provider) +
+            (u.email ? ' · ' + escapeHtml(u.email) : '') +
+            ' · Last login: ' +
+            escapeHtml(fmtDate(u.last_login_at)) +
+            '</div>';
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var isSelf = state.viewer && state.viewer.id === u.id;
+
+          if (!isSelf && isAdmin) {
+            var sel = document.createElement('select');
+            sel.className = 'studio-btn';
+            ['user', 'moderator', 'publisher', 'admin'].forEach(function (r) {
+              var opt = document.createElement('option');
+              opt.value = r;
+              opt.textContent = 'Role: ' + r;
+              if (u.role === r) opt.selected = true;
+              sel.appendChild(opt);
+            });
+            sel.addEventListener('change', async function () {
+              var res = await fetch('/api/admin/users', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ userId: u.id, action: 'set_role', role: sel.value }),
+              });
+              var data = await res.json();
+              showStatus(data.message || 'Role updated.', !data.ok);
+              loadOverview();
+            });
+            actions.appendChild(sel);
+          }
+
+          var canBan = !isSelf && (isAdmin ? u.role !== 'admin' : u.role === 'user');
+          if (canBan) {
+            var banBtn = document.createElement('button');
+            banBtn.type = 'button';
+            banBtn.className = 'studio-btn ' + (u.banned ? '' : 'danger');
+            banBtn.textContent = u.banned ? 'Unban' : 'Ban';
+            banBtn.addEventListener('click', async function () {
+              var reason = '';
+              if (!u.banned) {
+                var input = window.prompt('Reason for banning ' + u.name + ' (optional):', '');
+                if (input === null) return;
+                reason = input;
+              }
+              var res = await fetch('/api/admin/users', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  userId: u.id,
+                  action: u.banned ? 'unban' : 'ban',
+                  reason: reason,
+                }),
+              });
+              var data = await res.json();
+              showStatus(data.message || 'Done.', !data.ok);
+              if (data.ok) loadOverview();
+            });
+            actions.appendChild(banBtn);
+          }
+
+          head.appendChild(left);
+          head.appendChild(actions);
+          card.appendChild(head);
+          if (u.banned && u.ban_reason) {
+            var note = document.createElement('div');
+            note.className = 'mono';
+            note.style.fontSize = '0.74rem';
+            note.style.color = 'var(--accent-warm)';
+            note.textContent = 'Ban reason: ' + u.ban_reason;
+            card.appendChild(note);
+          }
+          el.appendChild(card);
+        });
+      }
+
+      function renderTopics() {
+        var el = document.getElementById('topicsAdminList');
+        var select = document.getElementById('postTopic');
+        setCount('countTopics', state.topics.length);
+
+        if (select) {
+          var prev = select.value;
+          select.innerHTML = '';
+          state.topics.forEach(function (t) {
+            var opt = document.createElement('option');
+            opt.value = t.slug;
+            opt.textContent = t.name;
+            select.appendChild(opt);
+          });
+          if (prev) select.value = prev;
+        }
+
+        if (!el) return;
+        el.innerHTML = '';
+        state.topics.forEach(function (t) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(t.name) +
+            '</strong> <span class="mono" style="font-size:0.72rem;color:var(--text-muted);">/' +
+            escapeHtml(t.slug) +
+            (t.is_builtin ? ' · built-in' : '') +
+            '</span>';
+          head.appendChild(left);
+
+          if (!t.is_builtin) {
+            var delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'studio-btn danger';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', async function () {
+              if (!window.confirm('Delete topic "' + t.name + '"?')) return;
+              var res = await fetch('/api/admin/topics?slug=' + encodeURIComponent(t.slug), { method: 'DELETE' });
+              var data = await res.json();
+              showStatus(data.message || 'Done.', !data.ok);
+              if (data.ok) loadOverview();
+            });
+            head.appendChild(delBtn);
+          }
+
+          card.appendChild(head);
+          if (t.description) {
+            var desc = document.createElement('p');
+            desc.style.margin = '0';
+            desc.style.fontSize = '0.84rem';
+            desc.style.color = 'var(--text-secondary)';
+            desc.textContent = t.description;
+            card.appendChild(desc);
+          }
+          el.appendChild(card);
+        });
+      }
+
+      function renderPosts() {
+        var el = document.getElementById('postsAdminList');
+        if (!el) return;
+        setCount('countPosts', state.posts.length);
+        el.innerHTML = '';
+        if (state.posts.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No studio-published posts yet.</div>';
+          return;
+        }
+        state.posts.forEach(function (p) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(p.title) +
+            '</strong> <span class="auth-role-badge">' +
+            escapeHtml(p.status) +
+            '</span><div class="mono" style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">/blog/' +
+            escapeHtml(p.slug) +
+            ' · ' +
+            escapeHtml(p.topic_slug) +
+            (p.page_slug ? ' · page: /' + escapeHtml(p.page_slug) : '') +
+            ' · ' +
+            escapeHtml(p.pub_date) +
+            '</div>';
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var viewLink = document.createElement('a');
+          viewLink.className = 'studio-btn';
+          viewLink.href = '/blog/' + encodeURIComponent(p.slug);
+          viewLink.textContent = 'View';
+          actions.appendChild(viewLink);
+
+          var editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'studio-btn';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', function () {
+            document.getElementById('postTitle').value = p.title;
+            document.getElementById('postSlug').value = p.slug;
+            document.getElementById('postTopic').value = p.topic_slug;
+            document.getElementById('postPageSlug').value = p.page_slug || '';
+            document.getElementById('postCategory').value = p.category;
+            document.getElementById('postStatus').value = p.status;
+            document.getElementById('postCover').value = p.cover_image || '';
+            document.getElementById('postDesc').value = p.description;
+            document.getElementById('postBody').value = p.body_md;
+            document.getElementById('postCallout').value = p.callout || '';
+            document.getElementById('postFormHeading').textContent = 'Edit Post: ' + p.slug;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          actions.appendChild(editBtn);
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete post "' + p.title + '"?')) return;
+            var res = await fetch('/api/admin/posts?slug=' + encodeURIComponent(p.slug), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+          actions.appendChild(delBtn);
+
+          head.appendChild(left);
+          head.appendChild(actions);
+          card.appendChild(head);
+          el.appendChild(card);
+        });
+      }
+
+      function renderGames() {
+        var el = document.getElementById('gamesAdminList');
+        if (!el) return;
+        setCount('countGames', state.games.length);
+        el.innerHTML = '';
+        if (state.games.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No publisher games yet.</div>';
+          return;
+        }
+        state.games.forEach(function (g) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          var head = document.createElement('div');
+          head.className = 'studio-card-head';
+
+          var left = document.createElement('div');
+          left.innerHTML =
+            '<strong>' +
+            escapeHtml(g.title) +
+            '</strong> <span class="auth-role-badge">' +
+            escapeHtml(g.status) +
+            '</span><div class="mono" style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">/games/' +
+            escapeHtml(g.slug) +
+            ' · by ' +
+            escapeHtml(g.author_name) +
+            '</div>';
+
+          var actions = document.createElement('div');
+          actions.className = 'studio-card-actions';
+
+          var playLink = document.createElement('a');
+          playLink.className = 'studio-btn';
+          playLink.href = '/games/' + encodeURIComponent(g.slug);
+          playLink.textContent = 'Open';
+          actions.appendChild(playLink);
+
+          var editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'studio-btn';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', function () {
+            document.getElementById('gameTitle').value = g.title;
+            document.getElementById('gameSlug').value = g.slug;
+            document.getElementById('gameKicker').value = g.kicker;
+            document.getElementById('gameStatus').value = g.status;
+            document.getElementById('gameDesc').value = g.description;
+            document.getElementById('gameCover').value = g.cover_image || '';
+            document.getElementById('gameInstructions').value = g.instructions || '';
+            document.getElementById('gameHtml').value = g.html_bundle;
+            document.getElementById('gameFormHeading').textContent = 'Edit Game: ' + g.slug;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          actions.appendChild(editBtn);
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'studio-btn danger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async function () {
+            if (!window.confirm('Delete game "' + g.title + '"?')) return;
+            var res = await fetch('/api/admin/games?slug=' + encodeURIComponent(g.slug), { method: 'DELETE' });
+            var data = await res.json();
+            showStatus(data.message || 'Done.', !data.ok);
+            if (data.ok) loadOverview();
+          });
+          actions.appendChild(delBtn);
+
+          head.appendChild(left);
+          head.appendChild(actions);
+          card.appendChild(head);
+          el.appendChild(card);
+        });
+      }
+
+      function renderAudit() {
+        var el = document.getElementById('auditAdminList');
+        if (!el) return;
+        setCount('countAudit', state.auditLog.length);
+        el.innerHTML = '';
+        if (state.auditLog.length === 0) {
+          el.innerHTML = '<div class="studio-empty">No audit events recorded yet.</div>';
+          return;
+        }
+        state.auditLog.forEach(function (a) {
+          var card = document.createElement('div');
+          card.className = 'studio-card';
+          card.innerHTML =
+            '<div class="studio-card-head"><strong>' +
+            escapeHtml(a.action) +
+            '</strong><span class="mono" style="font-size:0.72rem;color:var(--text-muted);">' +
+            escapeHtml(fmtDate(a.created_at)) +
+            '</span></div><div class="mono" style="font-size:0.76rem;color:var(--text-secondary);">' +
+            escapeHtml(a.actor_name) +
+            ' (' +
+            escapeHtml(a.actor_role) +
+            ') -> ' +
+            escapeHtml(a.target_type) +
+            ':' +
+            escapeHtml(a.target_id) +
+            (a.details ? ' | ' + escapeHtml(a.details) : '') +
+            '</div>';
+          el.appendChild(card);
+        });
+      }
+
+      async function loadOverview() {
+        try {
+          var res = await fetch('/api/admin/overview', { credentials: 'same-origin' });
+          var data = await res.json();
+          if (!data.ok) {
+            showStatus(data.message || 'Could not load dashboard.', true);
+            return;
+          }
+          state = data;
+          renderUsers();
+          renderPages();
+          renderMedia();
+          renderTopics();
+          renderPosts();
+          renderGames();
+          renderComments();
+          renderFeedback();
+          renderAudit();
+          populateSiteForms();
+        } catch {
+          showStatus('Could not reach the studio API.', true);
+        }
+      }
+
+      // PAGE FORM
+      var pageForm = document.getElementById('pageForm');
+      if (pageForm) {
+        pageForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var galleryRaw = document.getElementById('pageGallery').value || '';
+          var gallery = galleryRaw
+            .split('\n')
+            .map(function (line) {
+              var trimmed = line.trim();
+              if (!trimmed) return null;
+              var parts = trimmed.split('|');
+              return { url: parts[0].trim(), caption: parts.slice(1).join('|').trim() };
+            })
+            .filter(Boolean);
+
+          var ownerSel = document.getElementById('pageOwner');
+          var payload = {
+            title: document.getElementById('pageTitle').value,
+            parentSlug: document.getElementById('pageParent').value,
+            slug: document.getElementById('pageSlug').value,
+            navLabel: document.getElementById('pageNavLabel').value,
+            status: document.getElementById('pageStatus').value,
+            navOrder: Number(document.getElementById('pageNavOrder').value) || 100,
+            showInNav: document.getElementById('pageShowInNav').checked,
+            allowComments: document.getElementById('pageAllowComments').checked,
+            coverImage: document.getElementById('pageCover').value,
+            description: document.getElementById('pageDesc').value,
+            bodyMd: document.getElementById('pageBody').value,
+            gallery: gallery,
+          };
+          if (ownerSel) payload.ownerId = ownerSel.value;
+
+          var res = await fetch('/api/admin/pages', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          var data = await res.json();
+          showStatus(data.message || 'Page saved.', !data.ok);
+          if (data.ok) {
+            pageForm.reset();
+            document.getElementById('pageShowInNav').checked = true;
+            document.getElementById('pageAllowComments').checked = true;
+            document.getElementById('pageNavOrder').value = '100';
+            document.getElementById('pageFormHeading').textContent = 'Create or Edit Page';
+            loadOverview();
+          }
+        });
+      }
+
+      var pageResetBtn = document.getElementById('pageResetBtn');
+      if (pageResetBtn && pageForm) {
+        pageResetBtn.addEventListener('click', function () {
+          pageForm.reset();
+          document.getElementById('pageShowInNav').checked = true;
+          document.getElementById('pageAllowComments').checked = true;
+          document.getElementById('pageNavOrder').value = '100';
+          document.getElementById('pageFormHeading').textContent = 'Create or Edit Page';
+        });
+      }
+
+      // MEDIA UPLOAD FORM
+      var mediaForm = document.getElementById('mediaForm');
+      if (mediaForm) {
+        mediaForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var fileInput = document.getElementById('mediaFile');
+          if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
+          var fd = new FormData();
+          fd.append('file', fileInput.files[0]);
+          fd.append('caption', document.getElementById('mediaCaption').value || '');
+          fd.append('pageSlug', document.getElementById('mediaPageSlug').value || '');
+
+          var btn = document.getElementById('mediaUploadBtn');
+          if (btn) btn.disabled = true;
+          try {
+            var res = await fetch('/api/media', { method: 'POST', body: fd });
+            var data = await res.json();
+            showStatus(data.message || 'Uploaded.', !data.ok);
+            if (data.ok) {
+              mediaForm.reset();
+              loadOverview();
+            }
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        });
+      }
+
+      // POST FORM
+      var postForm = document.getElementById('postForm');
+      if (postForm) {
+        postForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var res = await fetch('/api/admin/posts', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              title: document.getElementById('postTitle').value,
+              slug: document.getElementById('postSlug').value,
+              topicSlug: document.getElementById('postTopic').value,
+              pageSlug: document.getElementById('postPageSlug').value,
+              category: document.getElementById('postCategory').value,
+              status: document.getElementById('postStatus').value,
+              coverImage: document.getElementById('postCover').value,
+              description: document.getElementById('postDesc').value,
+              bodyMd: document.getElementById('postBody').value,
+              callout: document.getElementById('postCallout').value,
+            }),
+          });
+          var data = await res.json();
+          showStatus(data.message || 'Saved.', !data.ok);
+          if (data.ok) {
+            postForm.reset();
+            document.getElementById('postFormHeading').textContent = 'Publish Blog Post';
+            loadOverview();
+          }
+        });
+      }
+
+      var postResetBtn = document.getElementById('postResetBtn');
+      if (postResetBtn && postForm) {
+        postResetBtn.addEventListener('click', function () {
+          postForm.reset();
+          document.getElementById('postFormHeading').textContent = 'Publish Blog Post';
+        });
+      }
+
+      // SITE CONFIG HELPERS
+      async function saveSiteSection(key, value) {
+        var res = await fetch('/api/admin/site-config', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: key, value: value }),
+        });
+        var data = await res.json();
+        showStatus(data.message || 'Saved.', !data.ok);
+        if (data.ok) loadOverview();
+      }
+
+      async function resetSiteSection(key) {
+        if (!window.confirm('Reset ' + key + ' settings back to defaults?')) return;
+        var res = await fetch('/api/admin/site-config', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ key: key, reset: true }),
+        });
+        var data = await res.json();
+        showStatus(data.message || 'Reset.', !data.ok);
+        if (data.ok) loadOverview();
+      }
+
+      var homeForm = document.getElementById('homeConfigForm');
+      if (homeForm) {
+        homeForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var splitParas = function (txt) {
+            return String(txt || '')
+              .split(/\n\s*\n/)
+              .map(function (s) { return s.trim(); })
+              .filter(Boolean);
+          };
+          saveSiteSection('home', {
+            name: document.getElementById('homeName').value.trim(),
+            location: document.getElementById('homeLocation').value.trim(),
+            heroBadge: document.getElementById('homeHeroBadge').value.trim(),
+            coordsLabel: document.getElementById('homeCoords').value.trim(),
+            heroImage: document.getElementById('homeHeroImage').value.trim(),
+            avatarPath: document.getElementById('homeAvatar').value.trim(),
+            tagline: document.getElementById('homeTagline').value.trim(),
+            headline: document.getElementById('homeHeadline').value.trim(),
+            aboutMeParagraphs: splitParas(document.getElementById('homeAbout').value),
+            offDutySub: document.getElementById('homeOffDutySub').value.trim(),
+            offDutyParagraphs: splitParas(document.getElementById('homeOffDuty').value),
+          });
+        });
+      }
+      var homeResetBtn = document.getElementById('homeResetBtn');
+      if (homeResetBtn) homeResetBtn.addEventListener('click', function () { resetSiteSection('home'); });
+
+      var cvForm = document.getElementById('cvConfigForm');
+      if (cvForm) {
+        cvForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var exp = [];
+          try {
+            exp = JSON.parse(document.getElementById('cvExperienceJson').value || '[]');
+            if (!Array.isArray(exp)) throw new Error('Experience must be a JSON array');
+          } catch (err) {
+            showStatus('Experience JSON is invalid: ' + err.message, true);
+            return;
+          }
+          var lines = function (txt) {
+            return String(txt || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+          };
+          saveSiteSection('cv', {
+            name: document.getElementById('cvName').value.trim(),
+            location: document.getElementById('cvLocation').value.trim(),
+            tagline: document.getElementById('cvTagline').value.trim(),
+            avatarPath: document.getElementById('cvAvatar').value.trim(),
+            cvSummary: document.getElementById('cvSummary').value.trim(),
+            capabilities: lines(document.getElementById('cvCapabilities').value),
+            certifications: lines(document.getElementById('cvCerts').value),
+            educationDegree: document.getElementById('cvEduDegree').value.trim(),
+            educationInstitution: document.getElementById('cvEduInstitution').value.trim(),
+            educationHonors: document.getElementById('cvEduHonors').value.trim(),
+            militaryBranch: document.getElementById('cvMilBranch').value.trim(),
+            militaryRole: document.getElementById('cvMilRole').value.trim(),
+            militaryLocation: document.getElementById('cvMilLocation').value.trim(),
+            militaryDetail: document.getElementById('cvMilDetail').value.trim(),
+            experience: exp,
+          });
+        });
+      }
+      var cvResetBtn = document.getElementById('cvResetBtn');
+      if (cvResetBtn) cvResetBtn.addEventListener('click', function () { resetSiteSection('cv'); });
+
+      var contactForm = document.getElementById('contactConfigForm');
+      if (contactForm) {
+        contactForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var links = String(document.getElementById('contactLinks').value || '')
+            .split('\n')
+            .map(function (line) {
+              var trimmed = line.trim();
+              if (!trimmed) return null;
+              var parts = trimmed.split('|');
+              if (parts.length < 2) return null;
+              return { label: parts[0].trim(), href: parts.slice(1).join('|').trim() };
+            })
+            .filter(Boolean);
+
+          saveSiteSection('contact', {
+            heading: document.getElementById('contactHeading').value.trim(),
+            subLabel: document.getElementById('contactSub').value.trim(),
+            introHeading: document.getElementById('contactIntroHeading').value.trim(),
+            introText: document.getElementById('contactIntroText').value.trim(),
+            enableEmail: document.getElementById('contactEnableEmail').checked,
+            enableWhatsApp: document.getElementById('contactEnableWhatsApp').checked,
+            elsewhereHeading: document.getElementById('contactElsewhereHeading').value.trim(),
+            elsewhereText: document.getElementById('contactElsewhereText').value.trim(),
+            links: links,
+          });
+        });
+      }
+      var contactResetBtn = document.getElementById('contactResetBtn');
+      if (contactResetBtn) contactResetBtn.addEventListener('click', function () { resetSiteSection('contact'); });
+
+      var themeForm = document.getElementById('themeConfigForm');
+      if (themeForm) {
+        themeForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          saveSiteSection('appearance', {
+            brandName: document.getElementById('appBrandName').value.trim(),
+            defaultTheme: document.getElementById('appDefaultTheme').value,
+            faviconUrl: document.getElementById('appFavicon').value.trim(),
+            accentColor: document.getElementById('appAccent').value.trim(),
+            warmAccentColor: document.getElementById('appWarm').value.trim(),
+            darkBgColor: document.getElementById('appDarkBg').value.trim(),
+            lightBgColor: document.getElementById('appLightBg').value.trim(),
+            bodyFont: document.getElementById('appBodyFont').value,
+            headingFont: document.getElementById('appHeadingFont').value,
+            monoFont: document.getElementById('appMonoFont').value,
+            layoutWidth: document.getElementById('appLayoutWidth').value,
+            radiusStyle: document.getElementById('appRadiusStyle').value,
+            navStyle: document.getElementById('appNavStyle').value,
+            footerLeft: document.getElementById('appFooterLeft').value.trim(),
+            footerRight: document.getElementById('appFooterRight').value.trim(),
+            showHomeHighlights: document.getElementById('appShowHighlights').checked,
+            showHomeThroughline: document.getElementById('appShowThroughline').checked,
+            showHomeProjects: document.getElementById('appShowProjects').checked,
+            showHomeBlog: document.getElementById('appShowBlog').checked,
+            showHomeOffDuty: document.getElementById('appShowOffDuty').checked,
+          });
+        });
+      }
+      var themeResetBtn = document.getElementById('themeResetBtn');
+      if (themeResetBtn) themeResetBtn.addEventListener('click', function () { resetSiteSection('appearance'); });
+
+      // TOPICS FORM
+      var topicForm = document.getElementById('topicForm');
+      if (topicForm) {
+        topicForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var res = await fetch('/api/admin/topics', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              name: document.getElementById('topicName').value,
+              description: document.getElementById('topicDesc').value,
+              sortOrder: Number(document.getElementById('topicOrder').value) || 50,
+            }),
+          });
+          var data = await res.json();
+          showStatus(data.message || 'Topic saved.', !data.ok);
+          if (data.ok) {
+            topicForm.reset();
+            loadOverview();
+          }
+        });
+      }
+
+      // GAMES FORM
+      var gameForm = document.getElementById('gameForm');
+      if (gameForm) {
+        gameForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          var res = await fetch('/api/admin/games', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              title: document.getElementById('gameTitle').value,
+              slug: document.getElementById('gameSlug').value,
+              kicker: document.getElementById('gameKicker').value,
+              status: document.getElementById('gameStatus').value,
+              description: document.getElementById('gameDesc').value,
+              coverImage: document.getElementById('gameCover').value,
+              instructions: document.getElementById('gameInstructions').value,
+              htmlBundle: document.getElementById('gameHtml').value,
+            }),
+          });
+          var data = await res.json();
+          showStatus(data.message || 'Game saved.', !data.ok);
+          if (data.ok) {
+            gameForm.reset();
+            document.getElementById('gameFormHeading').textContent = 'Publish Arcade Game';
+            loadOverview();
+          }
+        });
+      }
+
+      var gameResetBtn = document.getElementById('gameResetBtn');
+      if (gameResetBtn && gameForm) {
+        gameResetBtn.addEventListener('click', function () {
+          gameForm.reset();
+          document.getElementById('gameFormHeading').textContent = 'Publish Arcade Game';
+        });
+      }
+
+      var gameTemplateBtn = document.getElementById('gameTemplateBtn');
+      if (gameTemplateBtn) {
+        gameTemplateBtn.addEventListener('click', function () {
+          document.getElementById('gameHtml').value = [
+            '<!doctype html>',
+            '<html lang="en">',
+            '<head>',
+            '<meta charset="utf-8" />',
+            '<meta name="viewport" content="width=device-width,initial-scale=1" />',
+            '<style>',
+            '  body { margin: 0; font-family: system-ui, sans-serif; background: #0b101d; color: #f4f7ff; display: grid; place-items: center; min-height: 100vh; }',
+            '  .box { text-align: center; padding: 32px; border: 1px solid #26314d; border-radius: 14px; background: #121a2e; width: min(420px, 90vw); }',
+            '  button { margin-top: 16px; padding: 12px 24px; font-size: 1rem; font-weight: 700; border-radius: 10px; border: 0; background: #38bdf8; color: #07101f; cursor: pointer; }',
+            '</style>',
+            '</head>',
+            '<body>',
+            '  <div class="box">',
+            '    <h2>Reaction Check</h2>',
+            '    <p id="msg">Press Start and click as soon as the button turns gold.</p>',
+            '    <button id="btn">Start</button>',
+            '  </div>',
+            '  <script>',
+            '    var btn = document.getElementById("btn");',
+            '    var msg = document.getElementById("msg");',
+            '    var state = "idle", startedAt = 0, timer = null;',
+            '    btn.onclick = function () {',
+            '      if (state === "idle") {',
+            '        state = "wait"; btn.textContent = "Wait..."; btn.style.background = "#475569";',
+            '        msg.textContent = "Hold steady...";',
+            '        timer = setTimeout(function () {',
+            '          state = "go"; startedAt = performance.now();',
+            '          btn.textContent = "CLICK NOW"; btn.style.background = "#facc15";',
+            '        }, 1200 + Math.random() * 2200);',
+            '      } else if (state === "wait") {',
+            '        clearTimeout(timer); state = "idle"; btn.textContent = "Try Again"; btn.style.background = "#38bdf8";',
+            '        msg.textContent = "Too early!";',
+            '      } else {',
+            '        var ms = Math.round(performance.now() - startedAt);',
+            '        state = "idle"; btn.textContent = "Play Again"; btn.style.background = "#38bdf8";',
+            '        msg.textContent = "Reaction time: " + ms + " ms";',
+            '      }',
+            '    };',
+            '  <\/script>',
+            '</body>',
+            '</html>',
+          ].join('\n');
+        });
+      }
+
+      loadOverview();
+    })();
+  </script>
+</BaseLayout>

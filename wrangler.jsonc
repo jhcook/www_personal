@@ -31,5 +31,12 @@
 			"binding": "COMMENTS_KV",
 			"id": "b8f07c709ba5484ea1178cea5c53d03f"
 		}
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "www-personal-db",
+			"database_id": "fb70da79-6c6d-4113-bb30-c52f302d9119"
+		}
 	]
 }
