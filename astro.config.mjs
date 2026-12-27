@@ -3,6 +3,9 @@ import cloudflare from '@astrojs/cloudflare';
 
 export default defineConfig({
   output: 'server',
+  markdown: {
+    smartypants: false,
+  },
   adapter: cloudflare({
     platformProxy: {
       enabled: true,

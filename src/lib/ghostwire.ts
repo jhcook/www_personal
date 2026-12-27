@@ -453,7 +453,7 @@ export function buildDraftPrompt(
 
 CRITICAL ANTI-REGURGITATION & SITE HOUSE STYLE RULES:
 - Do NOT regurgitate the transcript in Q&A order or use generic headings like "Key Point 1".
-- NEVER use em-dashes (use commas, colons, periods, or parentheses instead).
+- NEVER use Unicode em-dashes (use double hyphens " -- " sparingly for asides, or commas, colons, periods, and parentheses).
 - NEVER use emojis or emoticons.
 
 Format & Editorial Craft Rules:
@@ -512,8 +512,8 @@ export function applySourcesFooter(
   includeSources: boolean,
   sources: Array<{ title: string; url: string }>
 ): string {
-  // Enforce house rule: strip em-dashes cleanly
-  const cleanDraft = draftText.replace(/\s*—\s*/g, ', ');
+  // Enforce house rule: convert any stray Unicode em-dashes to literal double hyphens
+  const cleanDraft = draftText.replace(/\s*—\s*/g, ' -- ');
   const trailingSourcesRe =
     /\n{1,3}#{2,3}\s*(?:Sources(?:\s*&\s*Further\s*Reading)?|References|Further\s*Reading)\s*\n[\s\S]*$/i;
 
